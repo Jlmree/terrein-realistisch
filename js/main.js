@@ -13,6 +13,16 @@ import { Verdediging } from './verdediging.js';
 
 const $ = id => document.getElementById(id);
 
+// Na een update kan de browser nog de oude pagina uit zijn geheugen tonen terwijl de code al
+// nieuw is. Dan ontbreken er onderdelen: haal alles eenmalig vers op.
+if (!$('spelMenu') && !sessionStorage.getItem('tr-ververst')) {
+  sessionStorage.setItem('tr-ververst', '1');
+  await Promise.all([location.pathname, 'css/stijl.css'].map(u => fetch(u, { cache: 'reload' })));
+  location.reload();
+  await new Promise(() => {});
+}
+if ($('spelMenu')) sessionStorage.removeItem('tr-ververst');
+
 const STAPPEN = [
   ['hoogte', 'Hoogte (AHN)'],
   ['luchtfoto', 'Luchtfoto'],
