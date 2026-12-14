@@ -18,7 +18,7 @@ export function maakHoogtevelden(data) {
   };
 
   return {
-    maat, basis, bereik: max - min,
+    maat, basis, bereik: max - min, raster: dtm, n,
     hoogteOp: (x, z) => bemonster(dtm, x, z) - basis,
     bemonster
   };

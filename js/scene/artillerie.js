@@ -1,6 +1,8 @@
-// Artillerie als visuele simulatie: aanvliegende granaten, explosies, rook, puin en kraters.
+// Artillerie en bommen als visuele simulatie in filmstijl.
 import * as THREE from 'three';
-import { toeval } from './texturen.js';
+import { Deeltjes } from './deeltjes.js';
+import { Verwoesting } from './verwoesting.js';
+import { isMobiel } from '../kwaliteit.js';
 
 export const MUNITIE = {
   mortier: { naam: 'Mortier 81 mm', straal: 2.4, vuur: 4, aarde: 45, rook: 22, puin: 45, vlucht: 2.6, apex: 260, spreiding: 18 },
@@ -12,139 +14,9 @@ export const MUNITIE = {
   rook: { naam: 'Rookgranaat', straal: 0, vuur: 0, aarde: 0, rook: 90, puin: 0, vlucht: 2.6, apex: 180, spreiding: 30, scherm: true }
 };
 
-const WIND = new THREE.Vector3(1.6, 0, 0.7);
 const tussen = (a, b) => a + Math.random() * (b - a);
 
-// zachte, rafelige rookplok
-function plokTextuur() {
-  const s = 128, c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d'), r = toeval(12);
-  for (let i = 0; i < 90; i++) {
-    const h = r() * 6.283, d = Math.sqrt(r()) * s * 0.3, straal = s * (0.08 + r() * 0.13);
-    const x = s / 2 + Math.cos(h) * d, y = s / 2 + Math.sin(h) * d;
-    const v = g.createRadialGradient(x, y, 0, x, y, straal);
-    const grijs = 150 + Math.floor(r() * 105);
-    v.addColorStop(0, `rgba(${grijs},${grijs},${grijs},0.5)`);
-    v.addColorStop(1, `rgba(${grijs},${grijs},${grijs},0)`);
-    g.fillStyle = v;
-    g.fillRect(0, 0, s, s);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.NoColorSpace;
-  return t;
-}
-
-// Deeltjes als naar de camera gedraaide vlakjes.
-class Deeltjes {
-  constructor(max, textuur, gloeit) {
-    this.max = max;
-    this.gloeit = gloeit;
-    this.lijst = [];
-    const geo = new THREE.InstancedBufferGeometry();
-    const vlak = new THREE.PlaneGeometry(2, 2);
-    geo.index = vlak.index;
-    geo.setAttribute('position', vlak.getAttribute('position'));
-    geo.setAttribute('uv', vlak.getAttribute('uv'));
-    this.plek = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);   // xyz + grootte
-    this.kleur = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);  // rgb + dekking
-    this.extra = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);  // draai, maaiveld
-    for (const a of [this.plek, this.kleur, this.extra]) a.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('plek', this.plek);
-    geo.setAttribute('kleur', this.kleur);
-    geo.setAttribute('extra', this.extra);
-    geo.instanceCount = 0;
-    this.uniforms = { kaart: { value: textuur }, licht: { value: new THREE.Color(1, 1, 1) } };
-    const materiaal = new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: gloeit ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `
-        attribute vec4 plek, kleur;
-        attribute vec2 extra;
-        varying vec2 vUv;
-        varying vec4 vKleur;
-        varying float vBoven, vHoogte;
-        void main() {
-          vUv = uv;
-          vKleur = kleur;
-          float c = cos(extra.x), s = sin(extra.x);
-          vec2 p = mat2(c, s, -s, c) * position.xy * plek.w;
-          vec3 rechts = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-          vec3 op = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-          vec3 w = plek.xyz + rechts * p.x + op * p.y;
-          vHoogte = w.y - extra.y;
-          vBoven = (mat2(c, s, -s, c) * position.xy).y;
-          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-        }`,
-      fragmentShader: `
-        uniform sampler2D kaart;
-        uniform vec3 licht;
-        varying vec2 vUv;
-        varying vec4 vKleur;
-        varying float vBoven, vHoogte;
-        void main() {
-          vec4 t = texture2D(kaart, vUv);
-          float a = t.a * vKleur.a * smoothstep(-0.4, 1.2, vHoogte);
-          if (a < 0.004) discard;
-          vec3 k = vKleur.rgb * ${gloeit ? '(0.5 + t.r)' : '(0.55 + 0.6 * t.r) * (0.9 + 0.25 * vBoven) * licht'};
-          gl_FragColor = vec4(k, min(a, 1.0));
-        }`
-    });
-    this.mesh = new THREE.Mesh(geo, materiaal);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = gloeit ? 11 : 10;
-  }
-
-  voeg(d) {
-    if (this.lijst.length >= this.max) this.lijst.shift();
-    if (!this.gloeit) {
-      const tint = tussen(0.6, 1.45);
-      d.kleur = d.kleur.clone().multiplyScalar(tint);
-      d.kleur2 = d.kleur2?.clone().multiplyScalar(tint);
-    }
-    this.lijst.push({ t: 0, draai: tussen(0, 6.3), spin: tussen(-0.4, 0.4), zwaarte: 0, rem: 0, wind: 0, in: 0.05, ...d });
-  }
-
-  werkBij(dt, camera) {
-    let n = 0;
-    for (const d of this.lijst) {
-      d.t += dt;
-      if (d.t >= d.duur) continue;
-      if (d.t > 0) {
-        const rem = Math.exp(-d.rem * dt);
-        d.v.multiplyScalar(rem);
-        d.v.y -= d.zwaarte * dt;
-        d.p.addScaledVector(d.v, dt).addScaledVector(WIND, d.wind * dt);
-        d.draai += d.spin * dt;
-      }
-      this.lijst[n++] = d;
-    }
-    this.lijst.length = n;
-    // doorzichtige rook van achter naar voren tekenen
-    if (!this.gloeit) this.lijst.sort((a, b) => b.p.distanceToSquared(camera.position) - a.p.distanceToSquared(camera.position));
-    let i = 0;
-    for (const d of this.lijst) {
-      if (d.t <= 0) continue;
-      const f = d.t / d.duur;
-      const grootte = d.van + (d.tot - d.van) * (1 - (1 - f) ** 3);
-      const dekking = d.dekking * Math.min(1, d.t / d.in) * (1 - f) ** 1.2;
-      this.plek.setXYZW(i, d.p.x, d.p.y, d.p.z, grootte);
-      const k = d.kleur, k2 = d.kleur2 ?? k;
-      this.kleur.setXYZW(i, k.r + (k2.r - k.r) * f, k.g + (k2.g - k.g) * f, k.b + (k2.b - k.b) * f, dekking);
-      this.extra.setXY(i, d.draai, d.grond);
-      i++;
-    }
-    this.mesh.geometry.instanceCount = i;
-    for (const a of [this.plek, this.kleur, this.extra]) a.needsUpdate = true;
-  }
-
-  wis() {
-    this.lijst.length = 0;
-    this.mesh.geometry.instanceCount = 0;
-  }
-}
+const WIND = new THREE.Vector3(1.6, 0, 0.7);
 
 // Geluid wordt ter plekke gemaakt en komt vertraagd aan, net als in het echt.
 class Geluid {
@@ -252,37 +124,29 @@ export class Artillerie {
     this.groep = new THREE.Group();
     this.groep.name = 'Artillerie';
     viewer.scene.add(this.groep);
-    const textuur = plokTextuur();
-    this.rook = new Deeltjes(4200, textuur, false);
-    this.vuur = new Deeltjes(1400, textuur, true);
-    this.groep.add(this.rook.mesh, this.vuur.mesh);
+    this.zwak = isMobiel();
+    this.dicht = this.zwak ? 0.65 : 1; // deeltjesbudget
+    this.rook = new Deeltjes(this.zwak ? 3200 : 5500, WIND);
+    this.groep.add(this.rook.mesh);
     this.geluid = new Geluid();
+    this.verwoesting = new Verwoesting(viewer, this.groep, this.zwak);
     // vaste lampen, zodat de shaders niet opnieuw vertaald hoeven te worden
-    this.lampen = [0, 1, 2].map(() => {
-      const l = new THREE.PointLight('#ffb060', 0, 220, 2);
+    const lamp = () => {
+      const l = new THREE.PointLight('#ff9a40', 0, 220, 2);
       viewer.scene.add(l);
-      return { licht: l, piek: 0, t: 0 };
-    });
+      return l;
+    };
+    this.lampen = [0, 1, 2].map(() => ({ licht: lamp(), piek: 0, t: 0 }));
+    this.vuurLampen = [lamp(), lamp()];
 
-    const MAX_PUIN = 1600;
-    this.puin = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1),
-      new THREE.MeshStandardMaterial({ color: '#4a3c2c', roughness: 1 }), MAX_PUIN);
+    const puinMat = new THREE.MeshStandardMaterial({ color: '#3d3024', roughness: 1, flatShading: true });
+    this.puin = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), puinMat, this.zwak ? 1200 : 2400);
     this.puin.frustumCulled = false;
     this.puin.castShadow = true;
     this.puin.count = 0;
     this.groep.add(this.puin);
+
     this.brokken = [];
-
-    this.kraters = new THREE.Group();
-    this.groep.add(this.kraters);
-    this.kraterMateriaal = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 1, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    });
-
-    this.doek = document.createElement('canvas');
-    this.doek.width = this.doek.height = 2048;
-    this.schade = new THREE.CanvasTexture(this.doek);
-
     this.granaten = [];
     this.toestellen = [];
     this.wachtrij = [];
@@ -292,34 +156,36 @@ export class Artillerie {
     this.tijd = 0;
   }
 
+  get schade() { return this.verwoesting.schade; }
+  get kraters() { return this.verwoesting.kraters; }
+
   begin(velden, rasters) {
     this.wis();
     this.velden = velden;
     this.rasters = rasters;
+    this.verwoesting.begin(velden);
   }
 
   wis() {
     this.rook.wis();
-    this.vuur.wis();
     for (const g of this.granaten) this.ruim(g.mesh);
     for (const r of this.ringen) this.ruim(r.mesh);
-    for (const k of [...this.kraters.children]) this.ruim(k);
     for (const v of this.toestellen) this.ruimGroep(v.toestel);
-    this.toestellen = [];
     this.granaten = [];
+    this.toestellen = [];
     this.wachtrij = [];
     this.ringen = [];
     this.brokken = [];
     this.puin.count = 0;
     for (const l of this.lampen) { l.licht.intensity = 0; l.piek = 0; }
-    this.doek.getContext('2d').clearRect(0, 0, 2048, 2048);
-    this.schade.needsUpdate = true;
+    for (const l of this.vuurLampen) l.intensity = 0;
+    this.verwoesting.wis();
   }
 
   ruim(mesh) {
     mesh.removeFromParent();
     mesh.geometry.dispose();
-    if (mesh.material !== this.kraterMateriaal) mesh.material.dispose();
+    mesh.material.dispose();
   }
 
   ruimGroep(groep) {
@@ -402,6 +268,128 @@ export class Artillerie {
     this.geluid.fluit(m.vlucht);
   }
 
+  flits(plek, sterkte, bereik) {
+    const lamp = this.lampen.reduce((a, b) => (a.licht.intensity <= b.licht.intensity ? a : b));
+    lamp.licht.position.copy(plek);
+    lamp.licht.distance = bereik;
+    lamp.piek = sterkte;
+    lamp.t = 0;
+    this.gloed = 0.8;
+  }
+
+  inslag({ doel, m, mesh }) {
+    const plek = mesh.position.clone();
+    this.ruim(mesh);
+    const { y: vlak, water } = this.oppervlak(plek.x, plek.z);
+    // een bom slaat door daken heen
+    if (m.bom) plek.y = vlak;
+    const grond = m.lucht ? vlak : plek.y;
+    const opDak = !m.lucht && !water && plek.y > vlak + 1.5;
+    const R = m.straal, q = this.dicht;
+    const afstand = this.viewer.camera.position.distanceTo(plek);
+    const v = (x, y, z) => new THREE.Vector3(x, y, z);
+    const k = (hex, f = 1) => new THREE.Color(hex).multiplyScalar(f);
+    const n = a => Math.round(a * q);
+    this.geluid.knal(m.bom ? afstand * 0.4 : afstand, R > 3);
+
+    if (m.scherm) {
+      for (let i = 0; i < n(m.rook); i++) {
+        this.rook.voeg({
+          t: -i * 0.09, p: plek.clone().add(v(tussen(-1, 1), 0.5, tussen(-1, 1))), grond,
+          v: v(tussen(-2.5, 2.5), tussen(0.6, 2.8), tussen(-2.5, 2.5)), rem: 0.45, wind: 0.75, in: 0.5,
+          duur: tussen(22, 34), van: 1, tot: tussen(8, 13), dekking: 0.85, kleur: k('#e8e8e4')
+        });
+      }
+      return;
+    }
+
+    this.flits(plek.clone().add(v(0, 3 + (m.bom ? R : 0), 0)), R * R * 1100, Math.max(220, R * 45));
+    this.schok = Math.max(this.schok, Math.min(m.bom ? 2.8 : 1.1, R * R * 2.4 / (afstand + 20)));
+
+    // witte flits
+    this.rook.voeg({ p: plek.clone().add(v(0, R * 0.3, 0)), v: v(0, 0, 0), grond: grond - 3, duur: 0.14, van: R, tot: R * 3, dekking: 0.55, kleur: k('#ffe8b0'), hitte: water ? 0.5 : 2.4, koel: 1, in: 0.01 });
+
+    if (!water) {
+      // vuurbal: snel uitzettend, koelt af tot zwarte rook
+      for (let i = 0; i < n(24 + R * 2); i++) {
+        const richting = v(tussen(-1, 1), tussen(-0.15, 1.2), tussen(-1, 1)).normalize();
+        this.rook.voeg({
+          p: plek.clone().addScaledVector(richting, R * 0.25).add(v(0, R * 0.15, 0)), grond: grond - 1,
+          v: richting.multiplyScalar(R * tussen(1.2, 4.2)), rem: 3.4, wind: 0.5, duur: tussen(1.8, 4.2),
+          van: m.vuur * 0.16, tot: m.vuur * tussen(0.3, 0.62), dekking: 0.96, in: 0.02,
+          kleur: k('#1d1713'), kleur2: k('#4a423b'), hitte: tussen(0.9, 1.45), koel: tussen(1, 2.4)
+        });
+      }
+      // vonken en gloeiende scherven
+      for (let i = 0; i < n(50 + R * 4); i++) {
+        this.rook.voeg({
+          p: plek.clone().add(v(0, 0.5, 0)), grond: grond - 1, v: v(tussen(-1, 1), tussen(0.1, 1.5), tussen(-1, 1)).multiplyScalar(R * tussen(4, 8)),
+          rem: 1.3, zwaarte: 14, duur: tussen(0.5, 1.8), van: tussen(0.2, 0.4), tot: 0.08, dekking: 0.9, kleur: k('#000000'), hitte: 1.8, koel: 0.5, in: 0.01
+        });
+      }
+      // brandende brokken die een rookspoor trekken
+      if (!m.lucht) {
+        for (let i = 0; i < n(3 + R * 0.7); i++) {
+          this.brokken.push({
+            p: plek.clone().add(v(0, 1, 0)), v: v(tussen(-1, 1) * R * 3.5, tussen(2.5, 5) * R ** 0.85, tussen(-1, 1) * R * 3.5),
+            r: new THREE.Euler(), s: tussen(0.15, 0.45), rust: false, vurig: tussen(1.2, 3), spoor: 0
+          });
+        }
+      }
+    }
+
+    // fontein van aarde of water
+    const hoog = m.lucht ? 0 : n(m.aarde);
+    for (let i = 0; i < hoog; i++) {
+      const uit = tussen(0, 1.1), h = tussen(0, 6.283);
+      this.rook.voeg({
+        t: -tussen(0, 0.12), p: plek.clone().add(v(tussen(-0.4, 0.4) * R, 0.2, tussen(-0.4, 0.4) * R)), grond,
+        v: v(Math.cos(h) * uit * R * 1.7, tussen(1.2, water ? 6.5 : 5) * R ** 0.92, Math.sin(h) * uit * R * 1.7),
+        rem: 0.9, zwaarte: 15, duur: tussen(1.6, 3.8), van: R * 0.16, tot: R * tussen(0.45, 1), dekking: 0.97,
+        kleur: k(water ? '#e8f2f6' : opDak ? '#7d6252' : ['#2e2115', '#4a3622', '#211810'][i % 3])
+      });
+    }
+    // stofgolf over de grond
+    if (!m.lucht && !water) {
+      const ring = n(34 + R);
+      for (let i = 0; i < ring; i++) {
+        const h = i / ring * 6.283 + tussen(-0.1, 0.1);
+        this.rook.voeg({
+          p: v(plek.x, grond + 0.8, plek.z), grond, v: v(Math.cos(h), tussen(0.02, 0.16), Math.sin(h)).multiplyScalar(R * tussen(3.5, 6)),
+          rem: 2.3, wind: 0.4, duur: tussen(3.5, 8), van: R * 0.28, tot: R * tussen(0.8, 1.35), dekking: 0.7, kleur: k('#8a755a'), kleur2: k('#a39886')
+        });
+      }
+    }
+    // rook die blijft hangen
+    for (let i = 0; i < n(water ? 10 : m.bom ? m.rook / 2 : m.rook); i++) {
+      this.rook.voeg({
+        t: -tussen(0.15, 1.6), p: plek.clone().add(v(tussen(-0.6, 0.6) * R, tussen(0, 1) * R, tussen(-0.6, 0.6) * R)), grond: grond - (m.lucht ? 3 : 0),
+        v: v(tussen(-0.5, 0.5) * R, tussen(0.15, m.bom ? 0.55 : 1.3) * R, tussen(-0.5, 0.5) * R), rem: 0.9, wind: 0.8, in: 0.5,
+        duur: tussen(9, 20), van: R * 0.35, tot: R * tussen(0.9, 1.6), dekking: water ? 0.3 : m.bom ? 0.55 : 0.7,
+        kleur: k(water ? '#d8e2e6' : '#241d18'), kleur2: k(water ? '#e8eef0' : '#716a62'),
+        hitte: water || i % 3 ? 0 : 0.75, koel: 1.6
+      });
+    }
+    if (m.bom) this.paddenstoel(plek, grond, R, water);
+    this.ring(v(plek.x, grond + (water ? 0.25 : 1), plek.z), R * (m.bom ? 16 : 9), m.bom ? 1.1 : 0.55);
+    if (m.bom && !water) this.koepel(v(plek.x, grond, plek.z), R * 11);
+
+    const w = this.verwoesting;
+    if (m.lucht) {
+      w.bomen(plek.x, plek.z, R * 0.8, R * 2.6, 0.15);
+      w.gebouwen(plek.clone().setY(grond), 0, R * 2.2, 0);
+      return;
+    }
+    if (water) return;
+    this.strooiPuin(plek, m, opDak);
+    w.gebouwen(plek, m.bom ? R * 2.1 : R > 3 ? R * 1.1 : 0.5, m.bom ? R * 3.6 : R * 2.4, m.bom ? 0.3 : 0.5);
+    if (!opDak) {
+      w.krater(plek.x, plek.z, R);
+      if (R > 3) w.brand(plek.x, this.velden.hoogteOp(plek.x, plek.z) + 0.3, plek.z, Math.min(1, R / 9), true, 45);
+    }
+    w.bomen(plek.x, plek.z, R * (m.bom ? 1.9 : 1.3), R * (m.bom ? 4.5 : 3.2), 0.2);
+  }
+
   // grote vuurkolom die omhoog rolt en uitwaaiert
   paddenstoel(plek, grond, R, water) {
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -410,19 +398,15 @@ export class Artillerie {
     // hoed: een rollende ring die hoog boven de inslag uitwaaiert
     for (let i = 0; i < R * 6; i++) {
       const h = tussen(0, 6.283), uit = Math.sqrt(Math.random());
+      if (i % 2 && this.zwak) continue;
       const p = plek.clone().add(v(Math.cos(h) * R * 0.3, R * 0.4, Math.sin(h) * R * 0.3));
       const vaart = v(Math.cos(h) * uit * R * 1.35, (tussen(2.2, 2.5) + 0.45 * Math.sqrt(1 - uit * uit) * Math.random()) * R, Math.sin(h) * uit * R * 1.35);
       this.rook.voeg({
-        t: -tussen(0, 0.35), p, v: vaart, grond: grond - 2, rem, wind: 1, in: 0.2, duur: tussen(16, 34),
-        van: R * 0.22, tot: R * tussen(0.55, 1), dekking: water ? 0.35 : 0.85,
-        kleur: k(water ? '#dfe9ee' : '#6a4024'), kleur2: k(water ? '#e8eef0' : '#77716a')
+        t: -tussen(0, 0.35), p, v: vaart, grond: grond - 2, rem, wind: 1, in: 0.15, duur: tussen(18, 38),
+        van: R * 0.24, tot: R * tussen(0.55, 1.05), dekking: water ? 0.4 : 0.93,
+        kleur: k(water ? '#dfe9ee' : '#2e1f15'), kleur2: k(water ? '#e8eef0' : '#6d665f'),
+        hitte: water ? 0 : tussen(0.7, 1.35), koel: tussen(0.55, 1.3)
       });
-      if (!water && i % 3 === 0) {
-        this.vuur.voeg({
-          p: p.clone(), v: vaart.clone(), grond: grond - 2, rem, duur: tussen(0.8, 2.4), in: 0.05,
-          van: R * 0.2, tot: R * tussen(0.35, 0.65), dekking: 0.8, kleur: k('#ffb040', 2.6), kleur2: k('#7a1500', 0.6)
-        });
-      }
     }
     // steel: smal en opgebouwd van onder naar boven
     for (let i = 0; i < R * 4; i++) {
@@ -449,233 +433,68 @@ export class Artillerie {
     this.ringen.push({ mesh, bereik, t: 0, duur: 0.7, dekking: 0.22 });
   }
 
-  flits(plek, sterkte, bereik = 220) {
-    const lamp = this.lampen.reduce((a, b) => (a.licht.intensity <= b.licht.intensity ? a : b));
-    lamp.licht.position.copy(plek);
-    lamp.licht.distance = bereik;
-    lamp.piek = sterkte;
-    lamp.t = 0;
-    this.gloed = 0.6;
-  }
-
-  inslag({ doel, m, mesh }) {
-    const plek = mesh.position.clone();
-    this.ruim(mesh);
-    const { y: vlak, water } = this.oppervlak(plek.x, plek.z);
-    // een bom slaat door daken heen
-    if (m.bom) plek.y = vlak;
-    const grond = m.lucht ? vlak : plek.y;
-    const opDak = !m.lucht && !water && plek.y > vlak + 1.5;
-    const R = m.straal;
-    const afstand = this.viewer.camera.position.distanceTo(plek);
-    const v = (x, y, z) => new THREE.Vector3(x, y, z);
-    const k = (hex, f = 1) => new THREE.Color(hex).multiplyScalar(f);
-    this.geluid.knal(m.bom ? afstand * 0.4 : afstand, R > 3);
-
-    if (m.scherm) {
-      for (let i = 0; i < m.rook; i++) {
-        this.rook.voeg({
-          t: -i * 0.09, p: plek.clone().add(v(tussen(-1, 1), 0.5, tussen(-1, 1))), grond,
-          v: v(tussen(-2.5, 2.5), tussen(0.6, 2.8), tussen(-2.5, 2.5)), rem: 0.45, wind: 0.75, in: 0.5,
-          duur: tussen(22, 34), van: 1, tot: tussen(8, 13), dekking: 0.75, kleur: k('#e8e8e4')
-        });
-      }
-      return;
-    }
-
-    this.flits(plek.clone().add(v(0, 3 + (m.bom ? R : 0), 0)), R * R * 900, Math.max(220, R * 45));
-    this.schok = Math.max(this.schok, Math.min(m.bom ? 2.6 : 1, R * R * 2.2 / (afstand + 20)));
-    if (m.bom) this.paddenstoel(plek, grond, R, water);
-    // witte kern en vuurbal
-    this.vuur.voeg({ p: plek.clone().add(v(0, 1, 0)), v: v(0, 0, 0), grond: grond - 2, duur: 0.16, van: R, tot: R * 3.2, dekking: 1, kleur: k('#fff3d0', water ? 2 : 7), in: 0.01 });
-    for (let i = 0; i < (water ? 6 : 22); i++) {
-      this.vuur.voeg({
-        p: plek.clone().add(v(tussen(-0.4, 0.4) * R, tussen(0, 0.5) * R, tussen(-0.4, 0.4) * R)), grond: grond - 1,
-        v: v(tussen(-1.6, 1.6) * R, tussen(0.3, 2.4) * R, tussen(-1.6, 1.6) * R), rem: 4, duur: tussen(0.35, 1.1),
-        van: m.vuur * 0.2, tot: m.vuur * tussen(0.45, 0.8), dekking: 0.9, kleur: k('#ffc060', 3.2), kleur2: k('#c22a00', 1.1), in: 0.02
-      });
-    }
-    // vonken
-    for (let i = 0; i < 40; i++) {
-      this.vuur.voeg({
-        p: plek.clone().add(v(0, 0.5, 0)), grond: grond - 1, v: v(tussen(-1, 1), tussen(0.1, 1.4), tussen(-1, 1)).multiplyScalar(R * 7),
-        rem: 1.6, zwaarte: 14, duur: tussen(0.35, 1.1), van: 0.22, tot: 0.1, dekking: 1, kleur: k('#ffd080', 5), in: 0.01
-      });
-    }
-
-    // fontein van aarde of water
-    const hoog = m.lucht ? 0 : (m.aarde || 0);
-    for (let i = 0; i < hoog; i++) {
-      const uit = tussen(0, 1.1);
-      this.rook.voeg({
-        p: plek.clone().add(v(tussen(-0.3, 0.3) * R, 0.2, tussen(-0.3, 0.3) * R)), grond,
-        v: v(Math.cos(i) * uit * R * 1.5, tussen(1.5, water ? 6.5 : 4.8) * R, Math.sin(i) * uit * R * 1.5),
-        rem: 0.9, zwaarte: 16, duur: tussen(1.3, 3.2), van: R * 0.2, tot: R * tussen(0.5, 1.1), dekking: 0.95,
-        kleur: k(water ? '#e8f2f6' : opDak ? '#8a6a58' : ['#3b2d1e', '#54412b', '#2e241a'][i % 3])
-      });
-    }
-    // stofring over de grond
-    if (!m.lucht && !water) {
-      for (let i = 0; i < 26; i++) {
-        const h = i / 26 * 6.283;
-        this.rook.voeg({
-          p: v(plek.x, grond + 0.6, plek.z), grond, v: v(Math.cos(h), tussen(0.02, 0.15), Math.sin(h)).multiplyScalar(R * tussen(3, 4.5)),
-          rem: 2.4, wind: 0.4, duur: tussen(2.5, 5), van: R * 0.3, tot: R * tussen(0.9, 1.4), dekking: 0.5, kleur: k('#8d7d66')
-        });
-      }
-      this.ring(v(plek.x, grond + 0.4, plek.z), R * 9);
-    }
-    // rookzuil die blijft hangen
-    for (let i = 0; i < (water ? 10 : m.bom ? m.rook / 2 : m.rook); i++) {
-      this.rook.voeg({
-        t: -tussen(0.05, 1.1), p: plek.clone().add(v(tussen(-0.6, 0.6) * R, tussen(0, 1) * R, tussen(-0.6, 0.6) * R)), grond: grond - (m.lucht ? 3 : 0),
-        v: v(tussen(-0.5, 0.5) * R, tussen(0.15, m.bom ? 0.5 : 1.3) * R, tussen(-0.5, 0.5) * R), rem: 0.9, wind: 0.8, in: 0.4,
-        duur: tussen(10, 24), van: R * 0.5, tot: R * tussen(1.4, 2.5), dekking: water ? 0.3 : 0.7,
-        kleur: k(water ? '#d8e2e6' : m.lucht ? '#2c2b2a' : '#3f3a34'), kleur2: k(water ? '#e8eef0' : '#8c8881')
-      });
-    }
-
-    if (m.lucht) {
-      this.velbomen(plek.x, plek.z, R * 0.8, R * 2.4);
-      return;
-    }
-    if (water) {
-      this.ring(v(plek.x, grond + 0.25, plek.z), R * 7);
-      return;
-    }
-    this.strooiPuin(plek, grond, m, opDak);
-    this.beschadig(plek, m.bom ? R * 2.8 : R * 1.7, m.bom ? R * 1.1 : 0);
-    if (!opDak) {
-      this.maakKrater(plek.x, plek.z, R);
-      this.schroei(plek.x, plek.z, R * 2.6);
-    }
-    this.velbomen(plek.x, plek.z, R * 1.2, R * (m.bom ? 4.5 : 3));
-  }
-
-  ring(plek, bereik, duur = 0.55) {
-    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2),
+  ring(plek, bereik, duur) {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: '#d9d2c4', transparent: true, depthWrite: false }));
     mesh.position.copy(plek);
     this.groep.add(mesh);
-    this.ringen.push({ mesh, bereik, t: 0, duur, dekking: 0.45 });
+    this.ringen.push({ mesh, bereik, t: 0, duur, dekking: 0.35 });
   }
 
-  strooiPuin(plek, grond, m, opDak) {
-    for (let i = 0; i < m.puin; i++) {
-      if (this.brokken.length >= this.puin.instanceMatrix.count) this.brokken.shift();
+  strooiPuin(plek, m, opDak) {
+    for (let i = 0; i < Math.round(m.puin * this.dicht); i++) {
       this.brokken.push({
         p: plek.clone().add(new THREE.Vector3(0, 0.4, 0)),
-        v: new THREE.Vector3(tussen(-1, 1) * m.straal * 3.4, tussen(1, 4) * m.straal, tussen(-1, 1) * m.straal * 3.4),
+        v: new THREE.Vector3(tussen(-1, 1) * m.straal * 3.4, tussen(1, 4.5) * m.straal ** 0.9, tussen(-1, 1) * m.straal * 3.4),
         r: new THREE.Euler(tussen(0, 6), tussen(0, 6), tussen(0, 6)),
-        s: tussen(0.07, opDak ? 0.45 : 0.3) * (m.straal > 3 ? 1.3 : 1),
+        s: tussen(0.07, opDak ? 0.45 : 0.32) * (m.straal > 3 ? 1.3 : 1),
         rust: false
       });
     }
+    const max = this.puin.instanceMatrix.count;
+    if (this.brokken.length > max) this.brokken.splice(0, this.brokken.length - max);
   }
 
-  // Krater: opgeworpen rand rond een donkere kom, over het maaiveld gelegd.
-  maakKrater(cx, cz, R) {
-    const stralen = R > 6 ? 18 : 12, hoeken = R > 6 ? 64 : 40, pos = [], kleur = [], index = [];
-    const wal = Math.min(0.2 * R, 0.7 + 0.07 * R);
-    const rand = Array.from({ length: hoeken }, () => tussen(0.8, 1.2));
-    const tint = new THREE.Color();
-    for (let i = 0; i <= stralen; i++) {
-      const f = i / stralen * 1.9; // 1 = kraterrand
-      for (let j = 0; j < hoeken; j++) {
-        const h = j / hoeken * 6.283, s = f * R * rand[j];
-        const x = cx + Math.cos(h) * s, z = cz + Math.sin(h) * s;
-        const profiel = f < 1 ? 0.06 + wal * f ** 3 : 0.06 + wal * Math.max(0, 1 - (f - 1) / 0.75) ** 2;
-        pos.push(x, this.velden.hoogteOp(x, z) + profiel * tussen(0.85, 1.15), z);
-        tint.set(f < 0.55 ? '#0d0a08' : f < 1.15 ? '#3a2b1c' : '#5a4630').multiplyScalar(tussen(0.75, 1.2));
-        kleur.push(tint.r, tint.g, tint.b, f < 1.2 ? 1 : Math.max(0, 1 - (f - 1.2) / 0.7));
+  // vlammen en rookzuilen die blijven doorgaan
+  stook(dt) {
+    const w = this.verwoesting;
+    const v = (x, y, z) => new THREE.Vector3(x, y, z);
+    w.branden = w.branden.filter(b => {
+      b.leeftijd += dt;
+      if (b.leeftijd > b.duur) return false;
+      const s = b.kracht;
+      b.klok += dt;
+      b.rookKlok += dt;
+      if (!b.rookAlleen && b.klok > (this.zwak ? 0.13 : 0.08)) {
+        b.klok = 0;
+        this.rook.voeg({
+          p: b.p.clone().add(v(tussen(-1.2, 1.2) * s, tussen(-0.2, 0.5) * s, tussen(-1.2, 1.2) * s)), grond: b.p.y - 2 * s,
+          v: v(tussen(-0.3, 0.3), tussen(1.8, 3.8) * s, tussen(-0.3, 0.3)), wind: 0.5, duur: tussen(0.6, 1.2),
+          van: s * 0.9, tot: s * tussen(0.5, 1.6), dekking: 0.75, kleur: new THREE.Color('#1a130e'), hitte: tussen(0.75, 1.1), koel: 0.9, in: 0.12
+        });
       }
-    }
-    for (let i = 0; i < stralen; i++) {
-      for (let j = 0; j < hoeken; j++) {
-        const a = i * hoeken + j, b = i * hoeken + (j + 1) % hoeken, c = a + hoeken, d = b + hoeken;
-        index.push(a, b, c, b, d, c);
+      if (b.rookKlok > (this.zwak ? 0.6 : 0.4)) {
+        b.rookKlok = 0;
+        this.rook.voeg({
+          p: b.p.clone().add(v(tussen(-0.3, 0.3) * s, 2.6 * s, tussen(-0.3, 0.3) * s)), grond: b.p.y - 3,
+          v: v(tussen(-0.3, 0.3), tussen(4.5, 6.5) * Math.sqrt(s), tussen(-0.3, 0.3)), rem: 0.1, wind: 1, in: 1.5,
+          duur: tussen(8, 12), van: s * 0.6, tot: s * tussen(2.5, 4), dekking: b.rookAlleen ? 0.25 : 0.5,
+          kleur: new THREE.Color(b.rookAlleen ? '#77706a' : '#14100d'), kleur2: new THREE.Color(b.rookAlleen ? '#a8a29c' : '#5c5650'),
+          hitte: b.rookAlleen ? 0 : 0.45, koel: 2.5
+        });
       }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(kleur, 4));
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, this.kraterMateriaal);
-    mesh.receiveShadow = true;
-    this.kraters.add(mesh);
-    if (this.kraters.children.length > 120) this.ruim(this.kraters.children[0]);
-  }
-
-  // zwartgeblakerde grond in de terreintextuur
-  schroei(x, z, straal) {
-    const g = this.doek.getContext('2d'), s = 2048 / this.velden.maat;
-    const px = (x + this.velden.maat / 2) * s, py = (z + this.velden.maat / 2) * s;
-    for (let i = 0; i < 26; i++) {
-      const h = tussen(0, 6.283), d = i ? tussen(0.2, 1) * straal * s : 0, r = (i ? tussen(0.12, 0.4) : 0.75) * straal * s;
-      const v = g.createRadialGradient(px + Math.cos(h) * d, py + Math.sin(h) * d, 0, px + Math.cos(h) * d, py + Math.sin(h) * d, r);
-      v.addColorStop(0, 'rgba(12,9,6,0.55)');
-      v.addColorStop(1, 'rgba(12,9,6,0)');
-      g.fillStyle = v;
-      g.fillRect(px - straal * s * 2, py - straal * s * 2, straal * s * 4, straal * s * 4);
-    }
-    this.schade.needsUpdate = true;
-  }
-
-  // Muren en daken vlak bij de inslag storten deels in.
-  beschadig(plek, straal, plat = 0) {
-    const gebouwen = this.viewer.wereld.getObjectByName('Gebouwen');
-    gebouwen?.traverse(o => {
-      if (!o.isMesh) return;
-      const geo = o.geometry;
-      geo.boundingSphere ?? geo.computeBoundingSphere();
-      if (geo.boundingSphere.center.distanceTo(plek) > geo.boundingSphere.radius + straal) return;
-      const p = geo.attributes.position, c = geo.attributes.color;
-      let geraakt = false;
-      for (let i = 0; i < p.count; i++) {
-        const d = Math.hypot(p.getX(i) - plek.x, p.getZ(i) - plek.z);
-        if (d > straal) continue;
-        const grond = this.velden.hoogteOp(p.getX(i), p.getZ(i));
-        const boven = p.getY(i) - grond;
-        if (boven < 0.6) continue;
-        // zelfde plek geeft dezelfde verlaging, zodat muur en dak aan elkaar blijven
-        const ruis = Math.abs(Math.sin(p.getX(i) * 12.9 + p.getZ(i) * 78.2 + p.getY(i) * 37.7) * 43758.5) % 1;
-        // vlak bij een bom blijft alleen puin over
-        p.setY(i, grond + boven * (d < plat ? 0.03 + 0.16 * ruis : 0.25 + 0.55 * ruis * (0.4 + 0.6 * d / straal)));
-        if (c) c.setXYZ(i, c.getX(i) * 0.35, c.getY(i) * 0.32, c.getZ(i) * 0.3);
-        geraakt = true;
-      }
-      if (!geraakt) return;
-      p.needsUpdate = true;
-      if (c) c.needsUpdate = true;
-      geo.computeVertexNormals();
+      return true;
     });
-  }
-
-  // Bomen dichtbij verdwijnen, iets verder knakken ze van de inslag af.
-  velbomen(x, z, weg, om) {
-    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-    const as = new THREE.Vector3(), kantel = new THREE.Quaternion();
-    this.viewer.bomen?.traverse(o => {
-      if (!o.isInstancedMesh) return;
-      let geraakt = false;
-      for (let i = 0; i < o.count; i++) {
-        o.getMatrixAt(i, m);
-        const dx = m.elements[12] - x, dz = m.elements[14] - z, d = Math.hypot(dx, dz);
-        if (d > om) continue;
-        m.decompose(p, q, s);
-        // de hoek hangt alleen van de boom af, zodat dichtbij- en veraf-model gelijk vallen
-        const ruis = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5) % 1;
-        if (d < weg) s.set(0, 0, 0);
-        else {
-          if (Math.abs(q.x) + Math.abs(q.z) > 0.2) continue; // ligt al om
-          as.set(dz, 0, -dx).normalize();
-          q.premultiply(kantel.setFromAxisAngle(as, (1 - (d - weg) / (om - weg)) * 1.2 + ruis * 0.3));
-        }
-        o.setMatrixAt(i, m.compose(p, q, s));
-        geraakt = true;
-      }
-      if (geraakt) o.instanceMatrix.needsUpdate = true;
+    // de twee dichtstbijzijnde branden geven echt licht
+    const nacht = this.viewer.licht.nacht ?? 0;
+    const camera = this.viewer.camera.position;
+    const vuren = w.branden.filter(b => !b.rookAlleen).sort((a, b) => a.p.distanceToSquared(camera) - b.p.distanceToSquared(camera));
+    this.vuurLampen.forEach((l, i) => {
+      const b = vuren[i];
+      if (!b) { l.intensity = 0; return; }
+      l.position.copy(b.p).y += 2;
+      l.distance = 70;
+      l.intensity = 220 * b.kracht * (0.12 + 0.88 * nacht) * (0.75 + 0.25 * Math.sin(this.tijd * 13 + i) * Math.sin(this.tijd * 7.3));
     });
   }
 
@@ -700,7 +519,7 @@ export class Artillerie {
       if (g.m.bom) {
         const richting = g.baan.getTangent(Math.min(1, g.t));
         g.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), richting);
-      } else this.vuur.voeg({ p: g.mesh.position.clone(), v: new THREE.Vector3(), grond: -1e4, duur: 0.22, van: 0.45, tot: 0.1, dekking: 0.7, kleur: new THREE.Color(3, 1.4, 0.4), in: 0.001 });
+      } else this.rook.voeg({ p: g.mesh.position.clone(), v: new THREE.Vector3(), grond: -1e4, duur: 0.22, van: 0.6, tot: 0.15, dekking: 0.8, kleur: new THREE.Color(0, 0, 0), hitte: 1.4, koel: 1, in: 0.001 });
       const geraakt = g.t >= 1;
       if (geraakt) this.inslag(g);
       return !geraakt;
@@ -716,10 +535,11 @@ export class Artillerie {
       flits = Math.max(flits, Math.exp(-l.t * 7));
       if (l.t > 1.2) { l.piek = 0; l.licht.intensity = 0; }
     }
-    this.rook.uniforms.licht.value.setRGB(1, 0.98, 0.95).multiplyScalar(0.95 - 0.82 * nacht)
-      .add(new THREE.Color(1.2, 0.55, 0.2).multiplyScalar(flits * (0.25 + nacht)));
+    this.stook(dt);
+    this.verwoesting.werkTerreinBij();
+    this.rook.uniforms.licht.value.setRGB(1, 0.98, 0.95).multiplyScalar(0.95 - 0.85 * nacht)
+      .add(new THREE.Color(1.2, 0.55, 0.2).multiplyScalar(flits * (0.2 + nacht)));
     this.rook.werkBij(dt, camera);
-    this.vuur.werkBij(dt, camera);
 
     this.ringen = this.ringen.filter(r => {
       r.t += dt;
@@ -733,6 +553,15 @@ export class Artillerie {
 
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     this.brokken.forEach((b, i) => {
+      if (b.vurig > 0 && !b.rust) {
+        b.vurig -= dt;
+        b.spoor += dt;
+        if (b.spoor > 0.04) {
+          b.spoor = 0;
+          this.rook.voeg({ p: b.p.clone(), v: new THREE.Vector3(), grond: -1e4, duur: tussen(1, 2.2), van: b.s * 1.1, tot: b.s * 5, dekking: 0.55,
+            kleur: new THREE.Color('#2a211a'), kleur2: new THREE.Color('#7a736b'), hitte: 1, koel: 5, in: 0.02, wind: 0.6 });
+        }
+      }
       if (!b.rust) {
         b.v.y -= 9.81 * dt;
         b.p.addScaledVector(b.v, dt);

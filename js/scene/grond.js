@@ -225,7 +225,7 @@ export function verfGrond(materiaal, rasters, maat, lijn) {
           diffuseColor.rgb *= 1.0 + (texture2D(korrel, p / 17.0).r - 0.5) * 0.22;
           // schroeiplekken van inslagen
           vec4 roet = texture2D(schade, vMapUv);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.0045, 0.0035), roet.a * 0.92);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0025, 0.0018, 0.0013), smoothstep(0.0, 0.6, roet.a) * 0.96);
           if (lijnAan > 0.5) {
             // werkelijke hoogte t.o.v. NAP; elke vijfde lijn dikker
             float l = (vHoogte + lijnHoogte.x) / lijnHoogte.y / lijnHoogte.z;
