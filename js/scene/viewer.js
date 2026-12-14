@@ -16,6 +16,7 @@ import { zoekPalen, maakStraatverlichting } from './straat.js';
 import { Licht } from './licht.js';
 import { maakHoogtevelden, maakTerrein, maakMaquetteblok, versterkFactor, versterkHoogtes, zetLijnHoogte } from './terrein.js';
 import { maakGebouwen } from './gebouwen.js';
+import { maakBruggen } from './bruggen.js';
 
 const adem = () => new Promise(ok => setTimeout(ok, 30));
 
@@ -165,6 +166,7 @@ export class Viewer {
     this.blok.visible = this.opties.maquette;
     this.wereld.add(this.terrein, this.blok);
     this.wereld.add(maakGebouwen(data, velden));
+    this.wereld.add(maakBruggen(data, velden, rasters, factor, textuur));
     meld('terrein', 'klaar');
 
     meld('objecten', 'bezig', 'water en bomen');

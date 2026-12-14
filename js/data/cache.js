@@ -1,5 +1,5 @@
 // Opgehaalde data per gebied bewaren in IndexedDB.
-const VERSIE = 1;
+const VERSIE = 2;
 const MAX_GEBIEDEN = 6;
 
 function open() {

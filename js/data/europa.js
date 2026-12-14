@@ -62,7 +62,27 @@ export async function haalHoogteEuropa(gebied, n) {
         (hoogte(a, b + 1) * (1 - tx) + hoogte(a + 1, b + 1) * tx) * ty;
     }
   }
-  return uit;
+  return strijkGlad(uit, n, Math.round(18 / (gebied.maat / n)));
+}
+
+// Het hoogtemodel bevat in steden ook daken en bomen; licht gladstrijken haalt die bulten eruit.
+function strijkGlad(bron, n, r) {
+  if (r < 1) return bron;
+  const veeg = (b, stap, over) => {
+    const uit = new Float32Array(b.length);
+    for (let a = 0; a < n; a++) {
+      let som = 0;
+      const lees = k => b[a * over + Math.min(n - 1, Math.max(0, k)) * stap];
+      for (let k = -r; k <= r; k++) som += lees(k);
+      for (let k = 0; k < n; k++) {
+        uit[a * over + k * stap] = som / (2 * r + 1);
+        som += lees(k + r + 1) - lees(k - r);
+      }
+    }
+    return uit;
+  };
+  for (let i = 0; i < 2; i++) bron = veeg(veeg(bron, 1, n), n, 1);
+  return bron;
 }
 
 // --- OpenStreetMap ------------------------------------------------------------
@@ -93,7 +113,7 @@ export async function haalOSM(gebied, meld) {
   const proj = lokaal(gebied.lat, gebied.lon);
   const h = gebied.maat / 2;
   const sjabloon = (await (await haal(VECTOR, 'OpenStreetMap-kaart')).json()).tiles[0];
-  const typen = [], footprints = [];
+  const typen = [], footprints = [], bruggen = [];
   let klaar = 0;
   const tegels = tegelsVoor(proj, gebied.maat);
 
@@ -150,6 +170,10 @@ export async function haalOSM(gebied, meld) {
       const functie = /primary|secondary|tertiary|minor|service/.test(soort) ? 'rijbaan lokale weg' : '';
       const ruw = f.loadGeometry().filter(l => binnenTegel(l, extent));
       for (const l of ruw.map(l => l.map(p => naarMeters([p.x, p.y], extent)))) {
+        if (brunnel === 'bridge') {
+          for (const ring of stroken(l, breedte + 0.8)) if (raaktGebied(ring)) bruggen.push({ soort: 'lijn', lijn: l, ringen: [ring] });
+          continue;
+        }
         for (const ring of stroken(l, breedte)) if (raaktGebied(ring)) typen.push({ laag: 'wegdeel', klasse, functie, ringen: [ring] });
       }
     });
@@ -168,7 +192,7 @@ export async function haalOSM(gebied, meld) {
   }));
 
   markeerMeren(typen);
-  return { typen, footprints };
+  return { typen, footprints, bruggen };
 }
 
 // Alleen flinke meren krijgen golven; kleine plassen blijven rustig.
@@ -260,6 +284,6 @@ export async function haalEuropa(gebied, n, px, stap) {
   await stap('terreintypen', async () => {});
   return {
     ...gebied, bron: 'europa', n, dtm, dsm: dtm, foto,
-    gebouwen: { lod22: null, footprints: osm.footprints }, typen: osm.typen
+    gebouwen: { lod22: null, footprints: osm.footprints }, typen: osm.typen, bruggen: osm.bruggen
   };
 }

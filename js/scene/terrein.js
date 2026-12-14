@@ -124,6 +124,8 @@ export function maakMaquetteblok(velden, segmenten) {
 // Hoogteversterking: Nederland is op ware schaal nauwelijks als reliëf te zien.
 export function versterkFactor(data, keuze) {
   if (keuze !== 'auto') return Number(keuze);
+  // buiten Nederland is de hoogtedata grof; versterken blaast vooral de meetruis op
+  if (data.bron === 'europa') return 1;
   const v = [];
   for (let i = 0; i < data.dtm.length; i += 7) v.push(data.dtm[i]);
   v.sort((a, b) => a - b);

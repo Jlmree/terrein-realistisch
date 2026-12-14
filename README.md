@@ -12,7 +12,7 @@ gebouwen met dakvormen en zonlicht op de werkelijke positie.
 3. Draai, zoom en kantel. Met de schuifregelaars kies je datum en tijdstip (zon, schemering en nacht).
 4. **Loopmodus**: op ooghoogte rondlopen met de joystick of WASD/pijltjes (Shift = sneller); slepen om rond te kijken.
 5. **Instellingen**: kwaliteit Laag/Middel/Hoog (op mobiel standaard Middel), maquetteblok, nevel, scherptediepte, hoogtelijnen en de wind op het water. "Hoogteverschillen"
-   versterkt het reliëf; in vlak gebied gebeurt dat automatisch (tot 3×), omdat Nederland op ware
+   versterkt het reliëf; in vlak gebied gebeurt dat in Nederland automatisch (tot 3×), omdat Nederland op ware
    schaal nauwelijks als reliëf te zien is. Zee en meren krijgen golven en
    schuim; kanalen en sloten blijven rustig. Op "Hoog" (niet op mobiel) spiegelt het water de omgeving.
 
@@ -64,7 +64,7 @@ Er zijn geen API-sleutels nodig. Coördinaten worden in RD (EPSG:28992) verwerkt
 ### Buiten Nederland
 
 Minder gedetailleerd: hoogte op ongeveer 30 m, geen scherpe luchtfoto (de grond wordt uit de kaart
-geschilderd en met satellietkleur gemengd), gebouwen met geschatte hoogte en dakvorm, en bomen op basis
+geschilderd en met satellietkleur gemengd), bruggen recht van oever tot oever, gebouwen met geschatte hoogte en dakvorm, en bomen op basis
 van bosvlakken. De tijd in de schuifregelaar is Nederlandse tijd.
 
 | Data | Dienst | Licentie en bronvermelding |

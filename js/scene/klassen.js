@@ -70,6 +70,8 @@ export function maakRasters(data) {
       vulPolygoon(gebouw, m, maat, vlak.ringen.map(r => r.map(i => [pand.verts[i * 3], pand.verts[i * 3 + 1]])), 1);
     }
   }
+  // 2 = onder een brug (geen bomen, wel begaanbaar)
+  for (const b of data.bruggen ?? []) vulPolygoon(gebouw, m, maat, b.ringen, 2);
   for (const pand of data.gebouwen.footprints ?? []) vulPolygoon(gebouw, m, maat, pand.ringen, 1);
 
   // golven: 2 = zee, 1 = meer
@@ -96,6 +98,7 @@ export function maakRasters(data) {
   return {
     m, klasse, gebouw, golven, heeftZee,
     isWater: k => k === ID.water,
+    verkeerOfWater: k => [ID.water, ID.asfalt, ID.klinkers, ID.spoor, ID.grind].includes(k),
     golvenOp: (x, z) => { const k = index(x, z); return k < 0 ? 0 : golven[k]; },
     klasseOp: (x, z) => { const k = index(x, z); return k < 0 ? 0 : klasse[k]; },
     // is er bebouwing binnen 'straal' meter?
@@ -105,7 +108,7 @@ export function maakRasters(data) {
       for (let dz = -straal; dz <= straal; dz += stap) {
         for (let dx = -straal; dx <= straal; dx += stap) {
           const k = index(x + dx, z + dz);
-          if (k >= 0 && gebouw[k]) return true;
+          if (k >= 0 && (gebouw[k] === 1 || (straal < 5 && gebouw[k]))) return true;
         }
       }
       return false;

@@ -82,7 +82,7 @@ export function zoekBomen(data, velden, rasters, q) {
       for (let x = -h + afstand / 2; x < h; x += afstand) {
         const px = x + (rij ? 0 : (r() - 0.5) * afstand * 0.85);
         const pz = z + (rij ? 0 : (r() - 0.5) * afstand * 0.85);
-        if (rasters.klasseOp(px, pz) !== klasse || rasters.bebouwd(px, pz)) continue;
+        if (rasters.klasseOp(px, pz) !== klasse || rasters.bebouwd(px, pz, 1)) continue;
         const gemeten = chm(px, pz);
         if (klasse === ID.struiken) voeg('struik', px, pz, THREE.MathUtils.clamp(gemeten, 1.2, 3.5) * (0.7 + r() * 0.5));
         else if (rij) voeg('loof', px, pz, 2.5 + r());

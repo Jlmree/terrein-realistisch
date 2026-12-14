@@ -24,7 +24,7 @@ export function knip(ring, h) {
 }
 
 // Knip een polygoon in vakken van 24 m, zodat het wateroppervlak een helling kan volgen.
-function verdeelInVakken(ringen, h, v = 24) {
+export function verdeelInVakken(ringen, h, v = 24) {
   const uit = [];
   const xs = ringen[0].map(p => p[0]), ys = ringen[0].map(p => p[1]);
   for (let x = Math.max(-h, Math.floor(Math.min(...xs) / v) * v); x < Math.min(h, Math.max(...xs)); x += v) {
@@ -166,6 +166,7 @@ export function verfGrond(materiaal, rasters, maat, lijn) {
       if (k === ID.gras) g[o] = 255;
       else if (k === ID.heide) g[o + 1] = 255;
       else if (bos.has(k)) g[o + 2] = 255;
+      if (rasters.gebouw[j * m + i] === 2) g[o + 3] = 255; // onder een brug
     }
   }
   const groen = new THREE.DataTexture(g, m, m);
@@ -196,6 +197,8 @@ export function verfGrond(materiaal, rasters, maat, lijn) {
           float fijn = texture2D(korrel, p / 6.0).r - 0.5;
           float grof = texture2D(korrel, p / 90.0).g - 0.5;
           float helder = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          // onder een brug staat het dek op de luchtfoto: daar kale schaduwgrond
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.078, 0.065) * (1.0 + fijn * 0.6), texture2D(groen, vMapUv).a * 0.9);
           // asfalt
           vec3 asfalt = vec3(0.055, 0.058, 0.063) * (1.0 + fijn * 0.9 + grof * 0.4) + helder * 0.12;
           diffuseColor.rgb = mix(diffuseColor.rgb, asfalt, w.r * 0.8);

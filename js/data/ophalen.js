@@ -227,7 +227,7 @@ function klasseVan(laag, p) {
 }
 
 export async function haalTerreintypen(gebied, meld) {
-  const lagen = ['begroeidterreindeel', 'onbegroeidterreindeel', 'wegdeel', 'waterdeel'];
+  const lagen = ['begroeidterreindeel', 'onbegroeidterreindeel', 'wegdeel', 'waterdeel', 'overbruggingsdeel'];
   const nu = new Date().toISOString().slice(0, 19) + 'Z';
   const uit = [];
   for (const laag of lagen) {
@@ -235,10 +235,19 @@ export async function haalTerreintypen(gebied, meld) {
     const url = `${BGT}/${laag}/items?f=json&limit=1000&bbox=${bboxLonLat(gebied)}&crs=${RD_CRS}&datetime=${nu}`;
     for (const f of await alleFeatures(url, 'Terreintypen (BGT)', 25)) {
       const p = f.properties;
-      // alleen het bovenste niveau: tunnels en brugdekken niet op het maaiveld schilderen
-      if (p.relatieve_hoogteligging !== 0) continue;
+      // Brugdekken en wegen erboven worden los opgebouwd; tunnels slaan we over.
+      let brug = null;
+      if (laag === 'overbruggingsdeel') {
+        if (p.type_overbruggingsdeel !== 'dek' || p.relatieve_hoogteligging < 0) continue;
+        brug = 'dek';
+      } else if (p.relatieve_hoogteligging > 0 && laag === 'wegdeel') brug = 'weg';
+      else if (p.relatieve_hoogteligging !== 0) continue;
       const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
       for (const poly of polys) {
+        if (brug) {
+          uit.push({ laag: 'brug', soort: brug, ringen: poly.map(r => r.map(([x, y]) => [x - gebied.cx, y - gebied.cy])) });
+          continue;
+        }
         uit.push({
           laag, klasse: klasseVan(laag, p), functie: p.functie ?? p.type ?? '',
           ringen: poly.map(r => r.map(([x, y]) => [x - gebied.cx, y - gebied.cy]))

@@ -89,7 +89,11 @@ async function haalData(g, kwaliteit) {
     maakLaadlijst();
     return europees();
   }
-  const data = { ...g, n, dtm: hoogte.dtm, dsm: hoogte.dsm, foto, gebouwen, typen };
+  const data = {
+    ...g, n, dtm: hoogte.dtm, dsm: hoogte.dsm, foto, gebouwen,
+    typen: typen && typen.filter(t => t.laag !== 'brug'),
+    bruggen: typen?.filter(t => t.laag === 'brug') ?? []
+  };
   // alleen volledige resultaten bewaren
   if (typen && gebouwen.lod22) await cache.bewaar(sleutel, data);
   return data;
