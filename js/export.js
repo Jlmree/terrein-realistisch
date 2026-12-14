@@ -12,10 +12,18 @@ export function download(blob, naam) {
 
 export async function exporteerGlb(viewer, naam) {
   // Eigen shaders kent glTF niet: die objecten krijgen een standaardmateriaal of vallen weg.
+  // alle detailmodellen meenemen, ook die nu op afstand vereenvoudigd worden getoond
+  viewer.bomen?.userData.werkBij(new THREE.Vector3(Infinity, 0, 0));
+  viewer.bomen?.traverse(o => { if (o.isInstancedMesh) o.visible = !o.parent.userData.nietExporteren; });
   const kopie = viewer.wereld.clone(true);
   const weg = [];
   kopie.traverse(o => {
     if (!o.visible || o.userData.nietExporteren) { weg.push(o); return; }
+    if (o.material?.normalMap?.isDataTexture) {
+      // de golfjestextuur kan niet in glTF
+      o.material = o.material.clone();
+      o.material.normalMap = null;
+    }
     if (o.material?.isShaderMaterial) {
       o.material = new THREE.MeshStandardMaterial({ color: '#35505a', roughness: 0.15, name: 'Water' });
     }

@@ -4,8 +4,10 @@ import { ID } from './klassen.js';
 import { loofboom, naaldboom, struik, pol, plantMateriaal } from './planten.js';
 import { toeval } from './texturen.js';
 
-const MAX_BOMEN = { laag: 3500, middel: 6000, hoog: 16000 };
-const DETAIL = { laag: 0.28, middel: 0.42, hoog: 1 };
+const MAX_BOMEN = { laag: 3000, middel: 5000, hoog: 16000 };
+const DETAIL = { laag: 0.25, middel: 0.4, hoog: 1 };
+// tot deze afstand (m) het gedetailleerde model, daarbuiten een eenvoudig model
+const LOD_AFSTAND = { laag: 70, middel: 130, hoog: 350 };
 
 // Instanties in vakken verdelen zodat buiten beeld niets getekend wordt.
 export function verdeel(punten, geo, materiaal, maat, { vakken = 4, schaduw = true, naam } = {}) {
@@ -131,13 +133,29 @@ export function maakBomen(data, velden, rasters, kwaliteit) {
     naald: [naaldboom(4, detail), naaldboom(5, detail)],
     struik: [struik(6, detail)]
   };
+  const ver = { loof: loofboom(1, 0.09), naald: naaldboom(4, 0.15), struik: struik(6, 0.12) };
+  const paren = [];
+  const vakken = data.maat > 600 ? 6 : 4;
   for (const [soort, geos] of Object.entries(modellen)) {
     geos.forEach((geo, v) => {
       const lijst = bomen.filter((b, i) => b.soort === soort && i % geos.length === v);
-      if (lijst.length) groep.add(verdeel(lijst, geo, materiaal, data.maat, { vakken: data.maat > 600 ? 5 : 3, naam: `${soort}-${v}` }));
+      if (!lijst.length) return;
+      const dichtbij = verdeel(lijst, geo, materiaal, data.maat, { vakken, naam: `${soort}-${v}` });
+      const veraf = verdeel(lijst, ver[soort], materiaal, data.maat, { vakken, naam: `${soort}-${v}-ver` });
+      veraf.userData.nietExporteren = true;
+      dichtbij.children.forEach((mesh, i) => paren.push([mesh, veraf.children[i]]));
+      groep.add(dichtbij, veraf);
     });
   }
   groep.userData.aantal = bomen.length;
+  groep.userData.werkBij = camera => {
+    for (const [dichtbij, veraf] of paren) {
+      const bol = dichtbij.boundingSphere;
+      const nabij = camera.distanceTo(bol.center) - bol.radius < LOD_AFSTAND[kwaliteit];
+      dichtbij.visible = nabij;
+      veraf.visible = !nabij;
+    }
+  };
   return groep;
 }
 

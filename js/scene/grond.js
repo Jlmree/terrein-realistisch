@@ -105,18 +105,34 @@ export function verfGrond(materiaal, rasters, maat) {
       else if (k === ID.water) d[o + 3] = 255;
     }
   }
+  // begroeiing: R = gras, G = heide, B = bos (de luchtfoto is in de winter gemaakt)
+  const g = new Uint8Array(m * m * 4);
+  const bos = new Set([ID.loofbos, ID.naaldbos, ID.gemengdbos, ID.struiken]);
+  for (let j = 0; j < m; j++) {
+    for (let i = 0; i < m; i++) {
+      const k = klasse[j * m + i];
+      const o = ((m - 1 - j) * m + i) * 4;
+      if (k === ID.gras) g[o] = 255;
+      else if (k === ID.heide) g[o + 1] = 255;
+      else if (bos.has(k)) g[o + 2] = 255;
+    }
+  }
+  const groen = new THREE.DataTexture(g, m, m);
+  groen.magFilter = groen.minFilter = THREE.LinearFilter;
+  groen.needsUpdate = true;
   const weging = new THREE.DataTexture(d, m, m);
   weging.magFilter = weging.minFilter = THREE.LinearFilter;
   weging.needsUpdate = true;
   const korrel = korrelTextuur();
-  materiaal.userData.texturen = [weging, korrel];
+  materiaal.userData.texturen = [weging, korrel, groen];
 
   materiaal.onBeforeCompile = sh => {
     sh.uniforms.weging = { value: weging };
+    sh.uniforms.groen = { value: groen };
     sh.uniforms.korrel = { value: korrel };
     sh.uniforms.maat = { value: maat };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D korrel;\nuniform float maat;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D groen;\nuniform sampler2D korrel;\nuniform float maat;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec4 w = texture2D(weging, vMapUv);
@@ -139,6 +155,11 @@ export function verfGrond(materiaal, rasters, maat) {
           float voeg = scherp * (1.0 - step(0.08, f.x) * step(0.14, f.y));
           vec3 klinker = vec3(0.17, 0.085, 0.065) * (1.0 + fijn * 0.6 + grof * 0.3) * (1.0 - voeg * 0.45) + helder * 0.1;
           diffuseColor.rgb = mix(diffuseColor.rgb, klinker, w.b * 0.7);
+          vec3 b = texture2D(groen, vMapUv).rgb;
+          float tint = 0.6 + helder * 2.2 + fijn * 0.5 + grof * 0.45;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.072, 0.125, 0.028) * tint, b.r * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.06, 0.07) * tint, b.g * 0.55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.058, 0.022) * tint, b.b * 0.55);
           // waterbodem donker, overal wat korrel dichtbij
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.022, 0.012), w.a);
           diffuseColor.rgb *= 1.0 + (texture2D(korrel, p / 17.0).r - 0.5) * 0.22;

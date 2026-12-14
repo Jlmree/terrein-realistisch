@@ -97,7 +97,7 @@ export function naaldboom(zaad, detail) {
     for (let i = 0; i < takken; i++) {
       const h = draai + i / takken * Math.PI * 2 + (r() - 0.5) * 0.3;
       const uit = V(Math.cos(h), 0, Math.sin(h));
-      const dwars = V(-uit.z, 0, uit.x).multiplyScalar(straal * (0.36 + 0.15 / detail));
+      const dwars = V(-uit.z, 0, uit.x).multiplyScalar(straal * (0.36 + 0.15 / Math.max(detail, 0.3)));
       const lengte = straal * (0.85 + r() * 0.3);
       const punt = uit.clone().multiplyScalar(lengte).setY(y - straal * 0.35);
       const half = uit.clone().multiplyScalar(lengte * 0.5).setY(y - straal * 0.1);

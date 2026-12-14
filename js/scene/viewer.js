@@ -162,6 +162,7 @@ export class Viewer {
     if (w.animeer) this.bijTekenen.add(w.animeer);
     const bomen = maakBomen(data, velden, rasters, this.kwaliteitNaam);
     this.wereld.add(bomen);
+    this.bomen = bomen;
     meld('objecten', 'bezig', `${bomen.userData.aantal} bomen`);
     await adem();
     this.wereld.add(maakRiet(data, velden, rasters, water, this.q.objecten));
@@ -215,6 +216,7 @@ export class Viewer {
     this.licht.volg(doel, this.controls.enabled ? afstand : 60, this.data.maat);
     const nacht = this.licht.nacht ?? 0;
     this.straat?.werkBij?.(doel, nacht);
+    this.bomen?.userData.werkBij(this.camera.position);
     if (this.gras) {
       // gras alleen als de camera dicht bij de grond is
       const c = this.camera.position;
