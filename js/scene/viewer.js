@@ -7,7 +7,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { KWALITEIT, isMobiel } from '../kwaliteit.js';
+import { KWALITEIT, isMobiel, huidigeWind } from '../kwaliteit.js';
 import { maakRasters, ID } from './klassen.js';
 import { bewerkHoogte, verfGrond } from './grond.js';
 import { maakWater } from './water.js';
@@ -89,7 +89,10 @@ export class Viewer {
       this.ao.render = (...args) => {
         const zicht = [this.licht.lucht.visible, this.licht.sterren.visible];
         this.licht.lucht.visible = this.licht.sterren.visible = false;
+        const nat = this.water?.groep;
+        if (nat) nat.visible = false;
         render(...args);
+        if (nat) nat.visible = true;
         [this.licht.lucht.visible, this.licht.sterren.visible] = zicht;
       };
       this.composer.addPass(this.ao);
@@ -126,6 +129,8 @@ export class Viewer {
       o.isInstancedMesh && o.dispose();
     });
     this.wereld.clear();
+    this.water?.spiegel?.dispose();
+    this.water = null;
     this.bijTekenen.clear();
   }
 
@@ -157,8 +162,14 @@ export class Viewer {
 
     meld('objecten', 'bezig', 'water en bomen');
     await adem();
-    const w = maakWater(water, velden.basis);
+    const w = this.water = maakWater(water, rasters, velden, {
+      wind: huidigeWind(), kwaliteit: this.kwaliteitNaam, spiegelen: this.kwaliteitNaam === 'hoog' && !isMobiel()
+    });
     this.wereld.add(w.groep);
+    if (w.rand) {
+      w.rand.visible = this.opties.maquette;
+      this.wereld.add(w.rand);
+    }
     if (w.animeer) this.bijTekenen.add(w.animeer);
     const bomen = maakBomen(data, velden, rasters, this.kwaliteitNaam);
     this.wereld.add(bomen);
@@ -186,12 +197,17 @@ export class Viewer {
 
   // loopmodus: niet door gebouwen of het water lopen
   geblokkeerd(x, z) {
-    return this.rasters.bebouwd(x, z) || this.rasters.klasseOp(x, z) === ID.water;
+    // op zee mag je over het droge deel van het strand
+    const nat = this.rasters.golvenOp(x, z) === 2
+      ? this.velden.hoogteOp(x, z) + this.velden.basis < 0.1
+      : this.rasters.klasseOp(x, z) === ID.water;
+    return this.rasters.bebouwd(x, z) || nat;
   }
 
   zetMaquette(aan) {
     this.opties.maquette = aan;
     if (this.blok) this.blok.visible = aan;
+    if (this.water?.rand) this.water.rand.visible = aan;
   }
 
   zetDof(aan) {
@@ -230,6 +246,8 @@ export class Viewer {
       c.y = Math.max(c.y, this.velden.hoogteOp(c.x, c.z) + 1.5);
     }
     if (this.dofPass.enabled) this.dofPass.uniforms.focus.value = this.controls.enabled ? afstand : 15;
+    this.water?.spiegel?.teken(this.renderer, this.scene, this.camera,
+      [this.water.groep, ...(this.gras ? [this.gras.groep] : [])]);
     this.composer.render(dt);
   }
 

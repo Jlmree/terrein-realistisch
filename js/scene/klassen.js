@@ -34,6 +34,27 @@ function vulPolygoon(raster, m, maat, ringen, waarde) {
   }
 }
 
+// Afstand (in cellen) van elke cel binnen het masker tot de rand ervan; de kaartrand telt niet.
+export function afstandTotRand(binnen, m) {
+  const d = new Float32Array(m * m);
+  for (let i = 0; i < m * m; i++) d[i] = binnen(i) ? 1e6 : 0;
+  const kijk = (i, x, y, kost) => {
+    if (x >= 0 && y >= 0 && x < m && y < m && d[y * m + x] + kost < d[i]) d[i] = d[y * m + x] + kost;
+  };
+  for (const r of [1, -1]) {
+    for (let k = 0; k < m * m; k++) {
+      const i = r === 1 ? k : m * m - 1 - k;
+      if (!d[i]) continue;
+      const x = i % m, y = (i - x) / m;
+      kijk(i, x - r, y, 1);
+      kijk(i, x, y - r, 1);
+      kijk(i, x - r, y - r, 1.414);
+      kijk(i, x + r, y - r, 1.414);
+    }
+  }
+  return d;
+}
+
 export function maakRasters(data) {
   const { maat } = data;
   const m = Math.min(2048, Math.ceil(maat * 2));
@@ -51,12 +72,27 @@ export function maakRasters(data) {
   }
   for (const pand of data.gebouwen.footprints ?? []) vulPolygoon(gebouw, m, maat, pand.ringen, 1);
 
+  // golven: 2 = zee, 1 = meer
+  const golven = new Uint8Array(m * m);
+  for (const t of typen) {
+    if (t.klasse === 'water' && /zee|watervlakte/.test(t.functie)) vulPolygoon(golven, m, maat, t.ringen, t.functie === 'zee' ? 2 : 1);
+  }
+  // Buiten de kust heeft de BGT geen vlakken meer: die leegte is ook zee.
+  const heeftZee = typen.some(t => t.functie === 'zee') || (data.typen !== null && !typen.length && !data.gebouwen.lod22?.length);
+  if (heeftZee) {
+    for (let i = 0; i < m * m; i++) {
+      if (klasse[i] === 0) { klasse[i] = ID.water; golven[i] = 2; }
+    }
+  }
+
   const index = (x, z) => {
     const i = Math.floor((x / maat + 0.5) * m), j = Math.floor((z / maat + 0.5) * m);
     return i < 0 || j < 0 || i >= m || j >= m ? -1 : j * m + i;
   };
   return {
-    m, klasse, gebouw,
+    m, klasse, gebouw, golven, heeftZee,
+    isWater: k => k === ID.water,
+    golvenOp: (x, z) => { const k = index(x, z); return k < 0 ? 0 : golven[k]; },
     klasseOp: (x, z) => { const k = index(x, z); return k < 0 ? 0 : klasse[k]; },
     // is er bebouwing binnen 'straal' meter?
     bebouwd: (x, z, straal = 0) => {

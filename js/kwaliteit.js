@@ -12,3 +12,6 @@ export function huidigeKwaliteit() {
   if (k && KWALITEIT[k]) return k;
   return isMobiel() ? 'middel' : 'hoog';
 }
+
+// windkracht voor het water: 0 = spiegelglad, 1 = ruw
+export const huidigeWind = () => Number(localStorage.getItem('tr-wind') ?? 0.45);

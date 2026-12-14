@@ -1,6 +1,6 @@
 // Hoogtes aanpassen (vlakke wegen, waterbodem) en asfalt/zand/klinkers over de luchtfoto leggen.
 import * as THREE from 'three';
-import { ID } from './klassen.js';
+import { ID, afstandTotRand } from './klassen.js';
 import { toeval } from './texturen.js';
 
 // Vierkant kader afknippen (Sutherland-Hodgman); ring = [[x, y], ...]
@@ -37,19 +37,38 @@ export function bewerkHoogte(data, rasters, velden) {
     const oever = [];
     for (const [x, y] of ringen[0]) oever.push(velden.bemonster(data.dtm, x, -y));
     oever.sort((a, b) => a - b);
-    water.push({ ringen, peil: oever[Math.floor(oever.length * 0.25)] - 0.25 });
+    const soort = t.functie === 'zee' ? 'zee' : t.functie === 'watervlakte' ? 'meer' : 'kalm';
+    water.push({ ringen, soort, peil: soort === 'zee' ? 0 : oever[Math.floor(oever.length * 0.25)] - 0.25 });
   }
+  const meren = water.filter(w => w.soort === 'meer');
+  const meerPeil = meren.reduce((s, w) => s + w.peil, 0) / (meren.length || 1);
 
-  // waterbodem uitdiepen
+  // waterbodem uitdiepen (op zee diep genoeg voor de golfdalen)
   const cel = maat / n;
+  const opZee = i => rasters.golvenOp((i % n + 0.5) * cel - h, (Math.floor(i / n) + 0.5) * cel - h) === 2;
+  const zeeAfstand = rasters.heeftZee ? afstandTotRand(opZee, n) : null;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * cel - h, z = (j + 0.5) * cel - h;
+      if (rasters.klasseOp(x, z) !== ID.water) continue;
+      const golf = rasters.golvenOp(x, z);
+      if (golf === 2) {
+        // Het zeevlak loopt tot op het droge strand: flauw aflopen tot onder de golfdalen.
+        const bodem = Math.max(-1.8, 1.5 - zeeAfstand[j * n + i] * cel * 0.1);
+        dtm[j * n + i] = Math.min(dtm[j * n + i], bodem);
+      }
+      else if (golf === 1) dtm[j * n + i] = Math.min(dtm[j * n + i], meerPeil - 1);
+    }
+  }
   for (const w of water) {
+    if (w.soort !== 'kalm') continue;
     const xs = w.ringen[0].map(p => p[0]), ys = w.ringen[0].map(p => p[1]);
     const i0 = Math.max(0, Math.floor((Math.min(...xs) + h) / cel)), i1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + h) / cel));
     const j0 = Math.max(0, Math.floor((h - Math.max(...ys)) / cel)), j1 = Math.min(n - 1, Math.ceil((h - Math.min(...ys)) / cel));
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const x = (i + 0.5) * cel - h, z = (j + 0.5) * cel - h;
-        if (rasters.klasseOp(x, z) === ID.water) dtm[j * n + i] = Math.min(dtm[j * n + i], w.peil - 0.7);
+        if (rasters.klasseOp(x, z) === ID.water && !rasters.golvenOp(x, z)) dtm[j * n + i] = Math.min(dtm[j * n + i], w.peil - 0.7);
       }
     }
   }
@@ -102,7 +121,7 @@ export function verfGrond(materiaal, rasters, maat) {
       else if (k === ID.zandpad || k === ID.zand) d[o + 1] = 255;
       else if (k === ID.grind || k === ID.spoor) d[o + 1] = 128;
       else if (k === ID.klinkers) d[o + 2] = 255;
-      else if (k === ID.water) d[o + 3] = 255;
+      else if (k === ID.water && rasters.golven[j * m + i] !== 2) d[o + 3] = 255; // het strand houdt zijn eigen kleur
     }
   }
   // begroeiing: R = gras, G = heide, B = bos (de luchtfoto is in de winter gemaakt)

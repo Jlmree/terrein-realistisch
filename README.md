@@ -11,7 +11,8 @@ gebouwen met dakvormen en zonlicht op de werkelijke positie.
 2. Kies de zijde van het vierkant (100 – 2000 m) en druk op **Genereer 3D**.
 3. Draai, zoom en kantel. Met de schuifregelaars kies je datum en tijdstip (zon, schemering en nacht).
 4. **Loopmodus**: op ooghoogte rondlopen met de joystick of WASD/pijltjes (Shift = sneller); slepen om rond te kijken.
-5. **Instellingen**: kwaliteit Laag/Middel/Hoog (op mobiel standaard Middel), maquetteblok, nevel en scherptediepte.
+5. **Instellingen**: kwaliteit Laag/Middel/Hoog (op mobiel standaard Middel), maquetteblok, nevel, scherptediepte en de wind op het water. Zee en meren krijgen golven en
+   schuim; kanalen en sloten blijven rustig. Op "Hoog" (niet op mobiel) spiegelt het water de omgeving.
 
 Met **Screenshot** en **Export .glb** bewaar je het beeld of het hele model.
 

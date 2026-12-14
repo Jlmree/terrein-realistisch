@@ -17,6 +17,8 @@ export async function exporteerGlb(viewer, naam) {
   viewer.bomen?.traverse(o => { if (o.isInstancedMesh) o.visible = !o.parent.userData.nietExporteren; });
   const kopie = viewer.wereld.clone(true);
   const weg = [];
+  const rand = kopie.getObjectByName('Waterrand');
+  rand?.removeFromParent();
   kopie.traverse(o => {
     if (!o.visible || o.userData.nietExporteren) { weg.push(o); return; }
     if (o.material?.normalMap?.isDataTexture) {

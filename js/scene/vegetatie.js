@@ -164,6 +164,7 @@ export function maakRiet(data, velden, rasters, water, q) {
   const max = Math.round(9000 * q);
   const nat = new Set([ID.water, ID.asfalt, ID.klinkers, ID.erf, ID.grind]);
   for (const w of water) {
+    if (w.soort === 'zee') continue;
     for (const ring of w.ringen) {
       for (let i = 0; i < ring.length && punten.length < max; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];

@@ -3,7 +3,7 @@ import { maakKaart } from './kaart.js';
 import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } from './data/ophalen.js';
 import * as cache from './data/cache.js';
 import { Viewer } from './scene/viewer.js';
-import { KWALITEIT, huidigeKwaliteit } from './kwaliteit.js';
+import { KWALITEIT, huidigeKwaliteit, huidigeWind } from './kwaliteit.js';
 import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
 import { convergentie, naarMGRS } from './geo.js';
@@ -164,6 +164,11 @@ $('kwaliteit').addEventListener('change', e => {
   localStorage.setItem('tr-kwaliteit', e.target.value);
   $('instellingen').hidden = true;
   laad(gebied); // detailniveau van data en objecten opnieuw opbouwen
+});
+$('wind').value = huidigeWind();
+$('wind').addEventListener('input', e => {
+  localStorage.setItem('tr-wind', e.target.value);
+  viewer?.water?.zetWind(Number(e.target.value));
 });
 $('maquette').addEventListener('change', e => viewer.zetMaquette(e.target.checked));
 $('mist').addEventListener('change', e => viewer.licht.zetMist(e.target.checked));
