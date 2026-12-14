@@ -7,10 +7,32 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { KWALITEIT } from '../kwaliteit.js';
+import { KWALITEIT, isMobiel } from '../kwaliteit.js';
+import { maakRasters, ID } from './klassen.js';
+import { bewerkHoogte, verfGrond } from './grond.js';
+import { maakWater } from './water.js';
+import { maakBomen, maakRiet, maakGras } from './vegetatie.js';
+import { zoekPalen, maakStraatverlichting } from './straat.js';
 import { Licht } from './licht.js';
 import { maakHoogtevelden, maakTerrein, maakMaquetteblok } from './terrein.js';
 import { maakGebouwen } from './gebouwen.js';
+
+const adem = () => new Promise(ok => setTimeout(ok, 30));
+
+// Kleine kopie van de luchtfoto om kleuren uit te lezen.
+async function fotoLezer(data) {
+  const s = 1024;
+  const c = new OffscreenCanvas(s, s);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(await createImageBitmap(data.foto), 0, 0, s, s);
+  const px = g.getImageData(0, 0, s, s).data;
+  return (x, z) => {
+    const i = THREE.MathUtils.clamp(Math.floor((x / data.maat + 0.5) * s), 0, s - 1);
+    const j = THREE.MathUtils.clamp(Math.floor((z / data.maat + 0.5) * s), 0, s - 1);
+    const o = (j * s + i) * 4;
+    return [px[o] / 255, px[o + 1] / 255, px[o + 2] / 255];
+  };
+}
 
 export class Viewer {
   constructor(canvas, kwaliteit) {
@@ -57,7 +79,8 @@ export class Viewer {
     this.composer = new EffectComposer(this.renderer, doel);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.ao = null;
-    if (this.q.ao) {
+    // op telefoons is de extra AO-pass alleen bij "hoog" de moeite waard
+    if (this.q.ao && (!isMobiel() || this.kwaliteitNaam === 'hoog')) {
       this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
       this.ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1.5, thickness: 2, scale: 1.1, samples: this.kwaliteitNaam === 'hoog' ? 16 : 8 });
       this.ao.blendIntensity = 0.9;
@@ -97,7 +120,7 @@ export class Viewer {
       o.geometry?.dispose();
       for (const m of [o.material].flat()) {
         if (!m) continue;
-        m.map?.dispose();
+        for (const t of [m.map, m.normalMap, ...(m.userData.texturen ?? [])]) t?.dispose();
         m.dispose();
       }
       o.isInstancedMesh && o.dispose();
@@ -110,23 +133,47 @@ export class Viewer {
   async bouw(data, meld) {
     this.wis();
     this.data = data;
-    const velden = this.velden = maakHoogtevelden(data);
-
     meld('terrein', 'bezig');
+    await adem();
+    const rasters = this.rasters = maakRasters(data);
+    const ruw = maakHoogtevelden(data);
+    const { dtm, water } = bewerkHoogte(data, rasters, ruw);
+    // vanaf hier geldt het bewerkte maaiveld (vlakke wegen, uitgediept water)
+    const velden = this.velden = maakHoogtevelden({ ...data, dtm });
     const beeld = await createImageBitmap(data.foto, { imageOrientation: 'flipY' });
     const textuur = new THREE.Texture(beeld);
     textuur.flipY = false;
     textuur.colorSpace = THREE.SRGBColorSpace;
     textuur.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     textuur.needsUpdate = true;
-    this.luchtfoto = textuur;
     const segmenten = Math.min(this.q.segmenten, Math.ceil(data.maat * 2));
     this.terrein = maakTerrein(velden, segmenten, textuur);
+    verfGrond(this.terrein.material, rasters, data.maat);
     this.blok = maakMaquetteblok(velden, Math.min(256, segmenten));
     this.blok.visible = this.opties.maquette;
     this.wereld.add(this.terrein, this.blok);
     this.wereld.add(maakGebouwen(data, velden));
     meld('terrein', 'klaar');
+
+    meld('objecten', 'bezig', 'water en bomen');
+    await adem();
+    const w = maakWater(water, velden.basis);
+    this.wereld.add(w.groep);
+    if (w.animeer) this.bijTekenen.add(w.animeer);
+    const bomen = maakBomen(data, velden, rasters, this.kwaliteitNaam);
+    this.wereld.add(bomen);
+    meld('objecten', 'bezig', `${bomen.userData.aantal} bomen`);
+    await adem();
+    this.wereld.add(maakRiet(data, velden, rasters, water, this.q.objecten));
+    const straat = maakStraatverlichting(zoekPalen(data, rasters, velden), { laag: 0, middel: 4, hoog: 10 }[this.kwaliteitNaam]);
+    this.wereld.add(straat.groep);
+    this.gras = null;
+    if (this.q.gras) {
+      this.gras = maakGras(velden, rasters, await fotoLezer(data), this.q.gras);
+      this.wereld.add(this.gras.groep);
+    }
+    this.straat = straat;
+    meld('objecten', 'klaar');
 
     const m = data.maat;
     this.camera.position.set(m * 0.55, m * 0.42 + 20, m * 0.7);
@@ -134,6 +181,11 @@ export class Viewer {
     this.controls.minDistance = 8;
     this.controls.maxDistance = m * 3 + 200;
     this.controls.update();
+  }
+
+  // loopmodus: niet door gebouwen of het water lopen
+  geblokkeerd(x, z) {
+    return this.rasters.bebouwd(x, z) || this.rasters.klasseOp(x, z) === ID.water;
   }
 
   zetMaquette(aan) {
@@ -161,6 +213,20 @@ export class Viewer {
     const doel = this.controls.enabled ? this.controls.target : this.camera.position;
     const afstand = this.camera.position.distanceTo(doel);
     this.licht.volg(doel, this.controls.enabled ? afstand : 60, this.data.maat);
+    const nacht = this.licht.nacht ?? 0;
+    this.straat?.werkBij?.(doel, nacht);
+    if (this.gras) {
+      // gras alleen als de camera dicht bij de grond is
+      const c = this.camera.position;
+      const hoog = c.y - this.velden.hoogteOp(c.x, c.z);
+      const midden = this.controls.enabled && afstand > 30 ? this.controls.target : c;
+      this.gras.werkBij(midden.x, midden.z, hoog < 45 && (!this.controls.enabled || afstand < 90));
+    }
+    if (this.controls.enabled) {
+      // niet onder het maaiveld duiken
+      const c = this.camera.position;
+      c.y = Math.max(c.y, this.velden.hoogteOp(c.x, c.z) + 1.5);
+    }
     if (this.dofPass.enabled) this.dofPass.uniforms.focus.value = this.controls.enabled ? afstand : 15;
     this.composer.render(dt);
   }

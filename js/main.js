@@ -3,7 +3,8 @@ import { maakKaart } from './kaart.js';
 import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } from './data/ophalen.js';
 import * as cache from './data/cache.js';
 import { Viewer } from './scene/viewer.js';
-import { KWALITEIT, huidigeKwaliteit, isMobiel } from './kwaliteit.js';
+import { KWALITEIT, huidigeKwaliteit } from './kwaliteit.js';
+import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
 import { convergentie, naarMGRS } from './geo.js';
 import { download, exporteerGlb } from './export.js';
@@ -22,6 +23,7 @@ const STAPPEN = [
 let viewer = null;
 let gebied = null;
 let bezig = false;
+let lopen = null;
 
 const kaart = maakKaart(g => laad(g));
 
@@ -92,10 +94,13 @@ async function laad(g) {
     $('scherm3d').hidden = false;
     if (!viewer) viewer = new Viewer($('canvas3d'), kwaliteit);
     else if (viewer.kwaliteitNaam !== kwaliteit) viewer.zetKwaliteit(kwaliteit);
+    lopen ??= new Lopen(viewer, $('joystick'), $('knuppel'));
+    zetLopen(false);
+    viewer.stop();
     viewer.pasMaat();
     await viewer.bouw(data, meld);
-    meld('objecten', 'klaar');
     zetTijd();
+    $('loopKnop').hidden = false;
     viewer.start();
     $('laden').hidden = true;
     window.__viewer = viewer;
@@ -108,7 +113,15 @@ async function laad(g) {
   }
 }
 
+function zetLopen(aan) {
+  lopen?.zet(aan);
+  $('loopKnop').classList.toggle('actief', aan);
+  $('loopKnop').textContent = aan ? 'Stop lopen' : 'Loopmodus';
+}
+$('loopKnop').addEventListener('click', e => { zetLopen(!lopen.actief); e.target.blur(); });
+
 function naarKaart() {
+  zetLopen(false);
   viewer?.stop();
   $('scherm3d').hidden = $('laden').hidden = true;
   $('kaartScherm').hidden = false;
@@ -155,7 +168,6 @@ $('kwaliteit').addEventListener('change', e => {
 $('maquette').addEventListener('change', e => viewer.zetMaquette(e.target.checked));
 $('mist').addEventListener('change', e => viewer.licht.zetMist(e.target.checked));
 $('dof').addEventListener('change', e => viewer.zetDof(e.target.checked));
-if (isMobiel()) $('instellingen').hidden = true;
 
 const bestandsnaam = ext => `terrein-${naarMGRS(gebied.lat, gebied.lon).replace(/ /g, '')}-${gebied.maat}m.${ext}`;
 $('screenshot').addEventListener('click', async () => download(await viewer.screenshot(), bestandsnaam('png')));
