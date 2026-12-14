@@ -55,6 +55,21 @@ export function zoekBomen(data, velden, rasters, q) {
     draai: r() * Math.PI * 2, kleur: tint(r, soort === 'loof' ? 0.04 : 0)
   });
 
+  // in het hoge noorden en de bergen vooral naaldbos
+  const gemiddeld = dtm.reduce((s, v) => s + v, 0) / dtm.length;
+  const naaldKans = data.lat > 59 || gemiddeld > 1100 ? 0.9 : gemiddeld > 600 ? 0.7 : 0.45;
+
+  // zonder boommetingen: hier en daar een tuinboom
+  if (data.bron === 'europa') {
+    for (let z = -h + 6; z < h; z += 12) {
+      for (let x = -h + 6; x < h; x += 12) {
+        const px = x + (r() - 0.5) * 9, pz = z + (r() - 0.5) * 9;
+        if (r() > 0.3 || rasters.klasseOp(px, pz) !== ID.erf || rasters.bebouwd(px, pz, 2.5)) continue;
+        voeg('loof', px, pz, 3.5 + r() * 5);
+      }
+    }
+  }
+
   // 1. Bos, struweel en boomteelt volgens de BGT
   const bos = {
     [ID.loofbos]: { afstand: 5.2 }, [ID.naaldbos]: { afstand: 4.4 }, [ID.gemengdbos]: { afstand: 4.8 },
@@ -72,7 +87,7 @@ export function zoekBomen(data, velden, rasters, q) {
         if (klasse === ID.struiken) voeg('struik', px, pz, THREE.MathUtils.clamp(gemeten, 1.2, 3.5) * (0.7 + r() * 0.5));
         else if (rij) voeg('loof', px, pz, 2.5 + r());
         else {
-          const soort = klasse === ID.naaldbos ? 'naald' : klasse === ID.loofbos ? 'loof' : r() < 0.5 ? 'naald' : 'loof';
+          const soort = klasse === ID.naaldbos ? 'naald' : klasse === ID.loofbos ? 'loof' : r() < naaldKans ? 'naald' : 'loof';
           // AHN is in de winter gevlogen: lage waarden betekenen niet altijd "geen boom"
           const hoogte = gemeten > 5 ? gemeten * (0.9 + r() * 0.15) : 6 + r() * 7;
           voeg(soort, px, pz, Math.min(hoogte, 32));
@@ -164,7 +179,7 @@ export function maakRiet(data, velden, rasters, water, q) {
   const max = Math.round(9000 * q);
   const nat = new Set([ID.water, ID.asfalt, ID.klinkers, ID.erf, ID.grind]);
   for (const w of water) {
-    if (w.soort === 'zee') continue;
+    if (w.soort === 'zee' || w.volg) continue;
     for (const ring of w.ringen) {
       for (let i = 0; i < ring.length && punten.length < max; i++) {
         const a = ring[i], b = ring[(i + 1) % ring.length];

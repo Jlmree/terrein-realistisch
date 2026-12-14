@@ -1,6 +1,7 @@
 // Water: rustig in sloten en kanalen, golven met schuim op zee en meren,
 // kleur naar afstand tot de oever en (op "hoog") spiegeling van de omgeving.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { afstandTotRand } from './klassen.js';
 
 // golven: richting t.o.v. de wind (rad), golflengte (m)
@@ -306,6 +307,7 @@ export function maakWater(water, rasters, velden, { wind, kwaliteit, spiegelen }
   };
   const materiaal = waterMateriaal(uniforms);
 
+  const hellend = [];
   for (const w of kalm) {
     const [buiten, ...gaten] = w.ringen.map(r => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const vorm = new THREE.Shape(buiten);
@@ -313,10 +315,22 @@ export function maakWater(water, rasters, velden, { wind, kwaliteit, spiegelen }
     const geo = new THREE.ShapeGeometry(vorm);
     geo.rotateX(-Math.PI / 2);
     geo.setAttribute('golfSchaal', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+    if (w.volg) {
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setY(i, velden.hoogteOp(p.getX(i), p.getZ(i)) + 0.55);
+      hellend.push(geo);
+      continue;
+    }
     const mesh = new THREE.Mesh(geo, materiaal);
     mesh.position.y = w.peil - basis;
     mesh.receiveShadow = true;
     groep.add(mesh);
+  }
+  if (hellend.length) {
+    const mesh = new THREE.Mesh(mergeGeometries(hellend), materiaal);
+    mesh.receiveShadow = true;
+    groep.add(mesh);
+    for (const geo of hellend) geo.dispose();
   }
 
   if (rooster) {
@@ -333,8 +347,9 @@ export function maakWater(water, rasters, velden, { wind, kwaliteit, spiegelen }
   });
 
   // spiegeling: op het peil van het grootste wateroppervlak
-  const grootste = rooster ? golfPeil : kalm.map(w => w.peil).sort((a, b) => a - b)[kalm.length >> 1];
-  const spiegel = spiegelen ? new Spiegel(grootste - basis, uniforms) : null;
+  const vlak = kalm.filter(w => !w.volg);
+  const grootste = rooster ? golfPeil : vlak.map(w => w.peil).sort((a, b) => a - b)[vlak.length >> 1];
+  const spiegel = spiegelen && grootste !== undefined ? new Spiegel(grootste - basis, uniforms) : null;
 
   const zetWind = v => {
     uniforms.wind.value = v;

@@ -2,7 +2,14 @@
 import * as L from 'leaflet';
 import { naarUTM, vanUTM, naarMGRS } from './geo.js';
 
-const ZONES = [{ zone: 31, west: 0, oost: 6 }, { zone: 32, west: 6, oost: 12 }];
+// UTM-zones in beeld (de uitzonderingen bij Noorwegen en Spitsbergen zijn niet meegenomen)
+const zonesTussen = (west, oost) => {
+  const uit = [];
+  for (let zone = Math.floor((west + 180) / 6) + 1; zone <= Math.floor((oost + 180) / 6) + 1; zone++) {
+    if (zone >= 1 && zone <= 60) uit.push({ zone, west: (zone - 1) * 6 - 180, oost: zone * 6 - 180 });
+  }
+  return uit;
+};
 
 export function maakMgrsRaster(kaart) {
   const laag = L.layerGroup();
@@ -15,7 +22,7 @@ export function maakMgrsRaster(kaart) {
     if (!aan) return;
     const b = kaart.getBounds().pad(0.05);
     const stap = stapVoorZoom(kaart.getZoom());
-    for (const { zone, west, oost } of ZONES) {
+    for (const { zone, west, oost } of zonesTussen(b.getWest(), b.getEast())) {
       const w = Math.max(b.getWest(), west);
       const o = Math.min(b.getEast(), oost);
       if (w >= o) continue;

@@ -23,6 +23,21 @@ export function knip(ring, h) {
   return uit;
 }
 
+// Knip een polygoon in vakken van 24 m, zodat het wateroppervlak een helling kan volgen.
+function verdeelInVakken(ringen, h, v = 24) {
+  const uit = [];
+  const xs = ringen[0].map(p => p[0]), ys = ringen[0].map(p => p[1]);
+  for (let x = Math.max(-h, Math.floor(Math.min(...xs) / v) * v); x < Math.min(h, Math.max(...xs)); x += v) {
+    for (let y = Math.max(-h, Math.floor(Math.min(...ys) / v) * v); y < Math.min(h, Math.max(...ys)); y += v) {
+      const x1 = Math.min(x + v, h), y1 = Math.min(y + v, h);
+      const mx = (x + x1) / 2, my = (y + y1) / 2, half = Math.max(x1 - x, y1 - y) / 2;
+      const stuk = ringen.map(r => knip(r.map(p => [p[0] - mx, p[1] - my]), half).map(p => [p[0] + mx, p[1] + my])).filter(r => r.length >= 3);
+      if (stuk.length) uit.push(stuk);
+    }
+  }
+  return uit;
+}
+
 // Geeft een aangepaste kopie van het DTM en de waterpartijen met hun peil (NAP).
 export function bewerkHoogte(data, rasters, velden) {
   const { n, maat } = data;
@@ -30,15 +45,21 @@ export function bewerkHoogte(data, rasters, velden) {
   const dtm = Float32Array.from(data.dtm);
   const water = [];
 
+  // In Europa volgt het water het terrein (rivieren en beken stromen bergaf).
+  const volg = data.bron === 'europa';
   for (const t of data.typen ?? []) {
     if (t.klasse !== 'water') continue;
+    if (volg && t.functie !== 'zee' && t.functie !== 'watervlakte') {
+      for (const stuk of verdeelInVakken(t.ringen, h)) water.push({ ringen: stuk, soort: 'kalm', volg: true, peil: -1e4 });
+      continue;
+    }
     const ringen = t.ringen.map(r => knip(r, h)).filter(r => r.length >= 3);
     if (!ringen.length) continue;
     const oever = [];
     for (const [x, y] of ringen[0]) oever.push(velden.bemonster(data.dtm, x, -y));
     oever.sort((a, b) => a - b);
     const soort = t.functie === 'zee' ? 'zee' : t.functie === 'watervlakte' ? 'meer' : 'kalm';
-    water.push({ ringen, soort, peil: soort === 'zee' ? 0 : oever[Math.floor(oever.length * 0.25)] - 0.25 });
+    water.push({ ringen, soort, volg, peil: soort === 'zee' ? 0 : oever[Math.floor(oever.length * 0.25)] - 0.25 });
   }
   const meren = water.filter(w => w.soort === 'meer');
   const meerPeil = meren.reduce((s, w) => s + w.peil, 0) / (meren.length || 1);
@@ -52,7 +73,10 @@ export function bewerkHoogte(data, rasters, velden) {
       const x = (i + 0.5) * cel - h, z = (j + 0.5) * cel - h;
       if (rasters.klasseOp(x, z) !== ID.water) continue;
       const golf = rasters.golvenOp(x, z);
-      if (golf === 2) {
+      if (golf === 2 && volg) {
+        // Grof hoogtemodel: op zee telt alleen de kustlijn van de kaart.
+        dtm[j * n + i] = -0.25 - Math.min(1.55, zeeAfstand[j * n + i] * cel * 0.25);
+      } else if (golf === 2) {
         // Het zeevlak loopt tot op het droge strand: flauw aflopen tot onder de golfdalen.
         const bodem = Math.max(-1.8, 1.5 - zeeAfstand[j * n + i] * cel * 0.1);
         dtm[j * n + i] = Math.min(dtm[j * n + i], bodem);
@@ -60,8 +84,16 @@ export function bewerkHoogte(data, rasters, velden) {
       else if (golf === 1) dtm[j * n + i] = Math.min(dtm[j * n + i], meerPeil - 1);
     }
   }
+  if (volg) {
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x = (i + 0.5) * cel - h, z = (j + 0.5) * cel - h;
+        if (rasters.klasseOp(x, z) === ID.water && !rasters.golvenOp(x, z)) dtm[j * n + i] -= 0.7;
+      }
+    }
+  }
   for (const w of water) {
-    if (w.soort !== 'kalm') continue;
+    if (w.soort !== 'kalm' || w.volg) continue;
     const xs = w.ringen[0].map(p => p[0]), ys = w.ringen[0].map(p => p[1]);
     const i0 = Math.max(0, Math.floor((Math.min(...xs) + h) / cel)), i1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + h) / cel));
     const j0 = Math.max(0, Math.floor((h - Math.max(...ys)) / cel)), j1 = Math.min(n - 1, Math.ceil((h - Math.min(...ys)) / cel));

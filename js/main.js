@@ -2,6 +2,7 @@
 import { maakKaart } from './kaart.js';
 import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } from './data/ophalen.js';
 import * as cache from './data/cache.js';
+import { haalEuropa } from './data/europa.js';
 import { Viewer } from './scene/viewer.js';
 import { KWALITEIT, huidigeKwaliteit, huidigeWind } from './kwaliteit.js';
 import { Lopen } from './lopen.js';
@@ -63,6 +64,12 @@ async function haalData(g, kwaliteit) {
   const q = KWALITEIT[kwaliteit];
   // 0,5 m bij kleine gebieden, grover bij grote
   const n = Math.min(Math.round(g.maat * 2), q.segmenten + 1);
+  const europees = async () => {
+    const data = await haalEuropa(g, n, Math.min(q.foto, 2048), stap);
+    await cache.bewaar(sleutel, data);
+    return data;
+  };
+  if (g.europa) return europees();
   const [hoogte, foto, gebouwen, typen] = await Promise.all([
     stap('hoogte', async () => {
       const [dtm, dsm] = await Promise.all([haalHoogte(g, 'dtm_05m', n), haalHoogte(g, 'dsm_05m', n)]);
@@ -75,6 +82,13 @@ async function haalData(g, kwaliteit) {
     stap('gebouwen', m => haalGebouwen(g, m)),
     stap('terreintypen', m => haalTerreintypen(g, m).catch(e => { console.warn(e); return null; }))
   ]);
+  // Net over de grens: geen Nederlandse hoogte en geen BGT, dan de Europese bronnen.
+  if (typen && !typen.length && hoogte.ruw.every(Number.isNaN)) {
+    g.europa = true;
+    g.cx = g.cy = 0;
+    maakLaadlijst();
+    return europees();
+  }
   const data = { ...g, n, dtm: hoogte.dtm, dsm: hoogte.dsm, foto, gebouwen, typen };
   // alleen volledige resultaten bewaren
   if (typen && gebouwen.lod22) await cache.bewaar(sleutel, data);
@@ -90,6 +104,10 @@ async function laad(g) {
   try {
     const kwaliteit = huidigeKwaliteit();
     const data = await haalData(g, kwaliteit);
+    if (data.bron === 'europa') Object.assign(g, { europa: true, cx: 0, cy: 0 });
+    $('bron').textContent = data.bron === 'europa'
+      ? '© OpenStreetMap-bijdragers · OpenFreeMap · © OpenMapTiles · Terrain Tiles (Mapzen) · Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)'
+      : '© Kadaster / PDOK · AHN · 3DBAG (TU Delft, CC BY 4.0)';
     $('kaartScherm').hidden = true;
     $('scherm3d').hidden = false;
     if (!viewer) viewer = new Viewer($('canvas3d'), kwaliteit);
@@ -141,9 +159,9 @@ function zetTijd() {
   $('uurTekst').textContent = uurTekst(uur);
   if (!viewer?.data) return;
   const { hoogte, azimut } = zonnestand(nlTijd(dag, uur), gebied.lat, gebied.lon);
-  viewer.licht.zetZon(hoogte, azimut - convergentie(gebied.lat, gebied.lon) * Math.PI / 180);
+  viewer.licht.zetZon(hoogte, azimut - (gebied.europa ? 0 : convergentie(gebied.lat, gebied.lon)) * Math.PI / 180);
   const { op, onder } = opEnOnder(dag, gebied.lat, gebied.lon);
-  $('zonInfo').textContent = `Zon op ${op == null ? '–' : uurTekst(op)} · onder ${onder == null ? '–' : uurTekst(onder)} · ${Math.round(hoogte * 180 / Math.PI)}°`;
+  $('zonInfo').textContent = `Zon op ${op == null ? '–' : uurTekst(op)} · onder ${onder == null ? '–' : uurTekst(onder)} · ${Math.round(hoogte * 180 / Math.PI)}°${gebied.europa ? ' · NL-tijd' : ''}`;
 }
 
 function planTijd() {

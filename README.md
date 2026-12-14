@@ -1,6 +1,6 @@
 # Terrein Realistisch
 
-Kies een vierkant stuk van Nederland op de kaart en bekijk het als 3D-omgeving met echte hoogtes,
+Kies een vierkant stuk van Europa op de kaart en bekijk het als 3D-omgeving met echte hoogtes,
 gebouwen met dakvormen en zonlicht op de werkelijke positie.
 
 **Live:** https://jlmree.github.io/terrein-realistisch/
@@ -58,5 +58,19 @@ Er zijn geen API-sleutels nodig. Coördinaten worden in RD (EPSG:28992) verwerkt
 | BAG (terugval voor gebouwcontouren) | [PDOK OGC API](https://api.pdok.nl/kadaster/bag/ogc/v2) | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/deed.nl). Bron: Kadaster. |
 | BGT (terreintypen) | [PDOK OGC API](https://api.pdok.nl/kadaster/bgt/ogc/v1) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster en bronhouders BGT. |
 | Plaatsnamen zoeken | [PDOK Locatieserver](https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster e.a. |
+
+### Buiten Nederland
+
+Minder gedetailleerd: hoogte op ongeveer 30 m, geen scherpe luchtfoto (de grond wordt uit de kaart
+geschilderd en met satellietkleur gemengd), gebouwen met geschatte hoogte en dakvorm, en bomen op basis
+van bosvlakken. De tijd in de schuifregelaar is Nederlandse tijd.
+
+| Data | Dienst | Licentie en bronvermelding |
+| --- | --- | --- |
+| Hoogte | [Terrain Tiles op AWS](https://registry.opendata.aws/terrain-tiles/) | Open data, [vereiste bronvermelding](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) (o.a. SRTM, EU-DEM). |
+| Gebouwen, wegen, water, landgebruik | [OpenFreeMap](https://openfreemap.org) | © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers (ODbL), © OpenMapTiles. |
+| Satellietkleur | [Sentinel-2 cloudless 2016, EOX](https://s2maps.eu) | CC BY 4.0. Bevat aangepaste Copernicus Sentinel-gegevens. |
+| Wereldkaart | [OpenStreetMap](https://www.openstreetmap.org) | © OpenStreetMap-bijdragers. |
+| Plaatsnamen zoeken | [Nominatim](https://nominatim.org) | © OpenStreetMap-bijdragers (ODbL). Je zoekterm gaat naar deze dienst. |
 
 Gebruik je screenshots of geëxporteerde modellen verder, neem dan deze bronvermelding over.

@@ -188,7 +188,7 @@ export class Viewer {
     meld('objecten', 'klaar');
 
     const m = data.maat;
-    this.camera.position.set(m * 0.55, m * 0.42 + 20, m * 0.7);
+    this.camera.position.set(m * 0.55, velden.hoogteOp(0, 0) + Math.max(m * 0.42 + 20, velden.bereik - velden.hoogteOp(0, 0) + m * 0.25), m * 0.7);
     this.controls.target.set(0, velden.hoogteOp(0, 0), 0);
     this.controls.minDistance = 8;
     this.controls.maxDistance = m * 3 + 200;

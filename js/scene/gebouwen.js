@@ -144,6 +144,42 @@ function pandInfo(zaad, grond, grondOpp, hoogte) {
 
 const zaadVan = id => [...String(id)].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7);
 
+function zadeldak(doel, ring, grond, hoogte, info) {
+  const opp = Math.abs(THREE.ShapeUtils.area(ring));
+  if (opp > 650 || opp < 25 || hoogte > 16) return false;
+  // kleinste omsluitende rechthoek
+  let beste = null;
+  for (let i = 0; i < ring.length; i++) {
+    const u = ring[(i + 1) % ring.length].clone().sub(ring[i]).normalize();
+    const v = new THREE.Vector2(-u.y, u.x);
+    const a = ring.map(p => p.dot(u)), b = ring.map(p => p.dot(v));
+    const r = { u, v, a0: Math.min(...a), a1: Math.max(...a), b0: Math.min(...b), b1: Math.max(...b) };
+    r.opp = (r.a1 - r.a0) * (r.b1 - r.b0);
+    if (!beste || r.opp < beste.opp) beste = r;
+  }
+  if (!beste || opp / beste.opp < 0.72) return false;
+  let { u, v, a0, a1, b0, b1 } = beste;
+  if (a1 - a0 < b1 - b0) [u, v, a0, a1, b0, b1] = [v, u.clone().negate(), b0, b1, -a1, -a0];
+  const breed = b1 - b0;
+  if (breed > 17) return false;
+  const goot = grond + Math.max(2.4, Math.min(hoogte - 1.5, 11));
+  const nok = goot + breed * 0.38;
+  const punt = (a, b, y) => new THREE.Vector3(u.x * a + v.x * b, y, u.y * a + v.y * b);
+  const bm = (b0 + b1) / 2;
+  // normaal van de ring hangt af van de draairichting van (u, v) in het (x, z)-vlak
+  const om = u.x * v.y - u.y * v.x > 0;
+  const vlak = (punten, dak) => voegVlakToe(doel, [om ? punten.reverse() : punten], dak, info);
+  const zijde = (p, q) => vlak([punt(p[0], p[1], grond), punt(q[0], q[1], grond), punt(q[0], q[1], goot), punt(p[0], p[1], goot)], false);
+  zijde([a1, b0], [a0, b0]);
+  zijde([a0, b1], [a1, b1]);
+  zijde([a0, b0], [a0, b1]);
+  zijde([a1, b1], [a1, b0]);
+  for (const [a, p, q] of [[a0, b0, b1], [a1, b1, b0]]) vlak([punt(a, p, goot), punt(a, q, goot), punt(a, bm, nok)], false);
+  vlak([punt(a1, b0, goot), punt(a0, b0, goot), punt(a0, bm, nok), punt(a1, bm, nok)], true);
+  vlak([punt(a0, b1, goot), punt(a1, b1, goot), punt(a1, bm, nok), punt(a0, bm, nok)], true);
+  return true;
+}
+
 export function maakGebouwen(data, velden) {
   const doel = { muur: new Verzameling(), pannen: new Verzameling(), plat: new Verzameling() };
   const contouren = [];
@@ -176,10 +212,21 @@ export function maakGebouwen(data, velden) {
       if (h > 1.5) hoogtes.push(h);
     }
     hoogtes.sort((a, b) => a - b);
-    const hoogte = hoogtes.length ? hoogtes[hoogtes.length >> 1] : 3.5;
+    const hoogte = pand.hoogte ?? (hoogtes.length ? hoogtes[hoogtes.length >> 1] : 3.5);
     const grond = Math.min(...ring.map(p => velden.hoogteOp(p.x, p.y)));
     const info = pandInfo(zaadVan(pand.id), grond, 100, hoogte);
+    // buiten Nederland zijn platte daken niet bekend: warmere tinten dan bitumen
+    if (pand.hoogte !== undefined) info.platKleur.multiply(new THREE.Color(1.5, 1.2, 0.95));
+    // rond de Middellandse Zee: lichte gevels en terracotta daken
+    if (pand.hoogte !== undefined && data.lat < 44.5) {
+      const r = toeval(zaadVan(pand.id) + 1);
+      info.dakKleur.set(['#b5603c', '#a9502f', '#c0714a', '#9c4c32'][Math.floor(r() * 4)]);
+      info.muurKleur.set(['#e8dcc4', '#d9c7a3', '#efe6d6', '#cfae8a'][Math.floor(r() * 4)]);
+      info.platKleur.set('#a9947c');
+    }
     if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse();
+    // kleine, rechthoekige panden zonder dakgegevens krijgen een zadeldak
+    if (pand.hoogte !== undefined && zadeldak(doel, ring, grond, hoogte, info)) continue;
     // muren: in (x, z) is de ring tegen de klok in; van b naar a geeft de normaal naar buiten
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i], b = ring[(i + 1) % ring.length];

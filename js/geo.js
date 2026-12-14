@@ -7,7 +7,13 @@ const mgrs = mgrsNs.default ?? mgrsNs;
 proj4.defs('EPSG:28992',
   '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 ' +
   '+ellps=bessel +towgs84=565.4171,50.3319,465.5524,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs');
-for (const z of [31, 32]) proj4.defs(`UTM${z}`, `+proj=utm +zone=${z} +datum=WGS84 +units=m +no_defs`);
+for (let z = 1; z <= 60; z++) proj4.defs(`UTM${z}`, `+proj=utm +zone=${z} +datum=WGS84 +units=m +no_defs`);
+
+// Vlak assenstelsel in meters rond een punt (x = oost, y = noord), voor buiten Nederland.
+export function lokaal(lat, lon) {
+  return proj4('WGS84', `+proj=tmerc +lat_0=${lat} +lon_0=${lon} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`);
+}
+export const binnenRD = (x, y) => x > 10000 && x < 280000 && y > 306000 && y < 620000;
 
 export const naarRD = (lat, lon) => proj4('WGS84', 'EPSG:28992', [lon, lat]);
 export const vanRD = (x, y) => {

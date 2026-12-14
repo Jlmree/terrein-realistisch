@@ -78,8 +78,12 @@ export function maakRasters(data) {
     if (t.klasse === 'water' && /zee|watervlakte/.test(t.functie)) vulPolygoon(golven, m, maat, t.ringen, t.functie === 'zee' ? 2 : 1);
   }
   // Buiten de kust heeft de BGT geen vlakken meer: die leegte is ook zee.
-  const heeftZee = typen.some(t => t.functie === 'zee') || (data.typen !== null && !typen.length && !data.gebouwen.lod22?.length);
-  if (heeftZee) {
+  const europa = data.bron === 'europa';
+  const heeftZee = typen.some(t => t.functie === 'zee') || (!europa && data.typen !== null && !typen.length && !data.gebouwen.lod22?.length);
+  if (europa) {
+    // niet ingetekend land is in OpenStreetMap meestal gras
+    for (let i = 0; i < m * m; i++) if (klasse[i] === 0) klasse[i] = ID.gras;
+  } else if (heeftZee) {
     for (let i = 0; i < m * m; i++) {
       if (klasse[i] === 0) { klasse[i] = ID.water; golven[i] = 2; }
     }

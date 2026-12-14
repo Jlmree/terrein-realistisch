@@ -16,7 +16,7 @@ const klaar = req => new Promise((ok, fout) => {
   req.onerror = () => fout(req.error);
 });
 
-export const sleutel = (g, kwaliteit) => `v${VERSIE}:${g.cx}:${g.cy}:${g.maat}:${kwaliteit}`;
+export const sleutel = (g, kwaliteit) => `v${VERSIE}:${g.europa ? `${g.lat.toFixed(5)}:${g.lon.toFixed(5)}` : `${g.cx}:${g.cy}`}:${g.maat}:${kwaliteit}`;
 
 export async function lees(k) {
   try {
