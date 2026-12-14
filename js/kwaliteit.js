@@ -15,3 +15,5 @@ export function huidigeKwaliteit() {
 
 // windkracht voor het water: 0 = spiegelglad, 1 = ruw
 export const huidigeWind = () => Number(localStorage.getItem('tr-wind') ?? 0.45);
+
+export const huidigeVersterking = () => localStorage.getItem('tr-hoogte') ?? 'auto';

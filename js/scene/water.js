@@ -4,35 +4,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { afstandTotRand } from './klassen.js';
 
-// golven: richting t.o.v. de wind (rad), golflengte (m)
-const GOLVEN = [[0, 34], [0.55, 21], [-0.7, 13], [1.15, 8], [-0.35, 5], [0.85, 3.1]];
+// golven: richting t.o.v. de wind (rad), golflengte (m). De lengtes passen niet op
+// elkaar en de richtingen waaieren uit, zodat het patroon zich niet zichtbaar herhaalt.
+const GOLVEN = [[0.07, 41.3], [-0.52, 29.7], [0.71, 22.9], [-0.18, 17.3], [1.03, 12.7], [-0.93, 9.9],
+  [0.39, 7.3], [-0.31, 5.7], [1.31, 4.3], [-1.17, 3.4]];
 const g = x => x.toFixed(4);
-
-function golfNormalen() {
-  const s = 256, d = new Uint8Array(s * s * 4);
-  // som van golven met gehele aantallen periodes, zodat de textuur naadloos herhaalt
-  const golven = [[3, 1, 1], [-2, 4, 0.7], [7, -3, 0.45], [5, 9, 0.35], [-11, -6, 0.25], [13, 4, 0.2], [-8, 17, 0.14], [19, -12, 0.1]];
-  for (let y = 0; y < s; y++) {
-    for (let x = 0; x < s; x++) {
-      let dx = 0, dy = 0;
-      golven.forEach(([a, b, amp], i) => {
-        const c = Math.cos((a * x + b * y) / s * Math.PI * 2 + i * 1.7) * amp / Math.hypot(a, b);
-        dx += c * a;
-        dy += c * b;
-      });
-      const n = new THREE.Vector3(-dx * 0.14, -dy * 0.14, 1).normalize();
-      d.set([n.x * 127 + 128, n.y * 127 + 128, n.z * 127 + 128, 255], (y * s + x) * 4);
-    }
-  }
-  const t = new THREE.DataTexture(d, s, s);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  t.repeat.set(1 / 7, 1 / 7);
-  return t;
-}
 
 // Afstand (m) van elke watercel tot de oever, als textuur (4 stappen per meter, max 63 m).
 function oeverAfstand(m, maat, isNat) {
@@ -49,15 +25,13 @@ function oeverAfstand(m, maat, isNat) {
 function waterMateriaal(uniforms) {
   const materiaal = new THREE.MeshPhysicalMaterial({
     color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.33,
-    normalMap: uniforms.normalen, normalScale: new THREE.Vector2(0.4, 0.4),
     transparent: true, name: 'Water'
   });
   materiaal.userData.texturen = [uniforms.afstand.value];
   materiaal.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
-    delete sh.uniforms.normalen;
-    const golfCode = GOLVEN.map(([hoek, lengte]) =>
-      `golf(vec2(cos(windHoek + ${g(hoek)}), sin(windHoek + ${g(hoek)})), ${g(lengte)}, p, sterkte, verschuif, helling, plooi);`).join('\n');
+    const golfCode = GOLVEN.map(([hoek, lengte], i) =>
+      `golf(vec2(cos(windHoek + ${g(hoek)}), sin(windHoek + ${g(hoek)})), ${g(lengte)}, ${g(i * 2.399)}, p, sterkte, verschuif, helling, plooi);`).join('\n');
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float golfSchaal;
@@ -66,11 +40,19 @@ function waterMateriaal(uniforms) {
         varying vec3 vWereld;
         varying float vKam, vSchaal;
         vec3 golfPlek;
-        void golf(vec2 r, float lengte, vec2 p, float sterkte, inout vec3 verschuif, inout vec2 helling, inout float plooi) {
+        float vHak(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float vRuis(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(vHak(i), vHak(i + vec2(1, 0)), f.x), mix(vHak(i + vec2(0, 1)), vHak(i + vec2(1, 1)), f.x), f.y);
+        }
+        void golf(vec2 r, float lengte, float fase, vec2 p, float sterkte, inout vec3 verschuif, inout vec2 helling, inout float plooi) {
           float k = 6.2832 / lengte;
-          float a = lengte * 0.0095 * sterkte;
-          float f = k * dot(r, p) - sqrt(9.81 * k) * tijd;
-          float q = 0.55;
+          // golfgroepen: hoogte en fase variëren langzaam over het water
+          vec2 plek = p / (lengte * 3.1) + fase * 7.0 - r * tijd * 0.07;
+          float a = lengte * 0.0075 * sterkte * (0.35 + 1.3 * vRuis(plek));
+          float f = k * dot(r, p) - sqrt(9.81 * k) * tijd + fase + 4.0 * vRuis(plek * 0.73 + 19.1);
+          float q = 0.45;
           verschuif += vec3(r.x * q * a * cos(f), a * sin(f), r.y * q * a * cos(f));
           helling += r * k * a * cos(f);
           plooi += q * k * a * sin(f);
@@ -92,17 +74,41 @@ function waterMateriaal(uniforms) {
         vWereld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float tijd, wind, maat, spiegelAan;
+        uniform float tijd, wind, windHoek, maat, spiegelAan;
         uniform sampler2D afstand, spiegel;
         uniform mat4 spiegelMatrix;
         varying vec3 vWereld;
         varying float vKam, vSchaal;
         float schuim = 0.0;
-        float hak(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float hak(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float ruis(vec2 p) {
           vec2 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hak(i), hak(i + vec2(1, 0)), f.x), mix(hak(i + vec2(0, 1)), hak(i + vec2(1, 1)), f.x), f.y);
+        }
+        // helling van de ruis (analytisch), voor de rimpels
+        vec2 ruisHelling(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+          float a = hak(i), b = hak(i + vec2(1, 0)), c = hak(i + vec2(0, 1)), d = hak(i + vec2(1, 1));
+          return du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx);
+        }
+        vec2 rimpels(vec2 p) {
+          vec2 wr = vec2(cos(windHoek), sin(windHoek));
+          vec2 som = vec2(0.0);
+          float lengte = 5.3;
+          float detail = fwidth(p.x) + fwidth(p.y);
+          mat2 draai = mat2(1.0, 0.0, 0.0, 1.0);
+          for (int i = 0; i < 5; i++) {
+            vec2 q = draai * (p - wr * tijd * (0.35 + 0.28 * sqrt(lengte))) / lengte + float(i) * 17.31;
+            // te fijn voor een pixel: uitdoven tegen flikkeren
+            float zicht = 1.0 - smoothstep(0.25, 0.8, detail / lengte);
+            som += (ruisHelling(q) * draai) * zicht * (i < 2 ? 0.8 : 1.0);
+            lengte *= 0.53;
+            draai = mat2(0.737, -0.676, 0.676, 0.737) * draai;
+          }
+          return som;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
@@ -120,18 +126,21 @@ function waterMateriaal(uniforms) {
           float rol = pow(0.5 + 0.5 * sin(oever * 0.85 + tijd * 1.7 + ruis(p * 0.12) * 5.0), 5.0);
           float branding = zee * (1.0 - smoothstep(2.0, 16.0, oever)) * max(rol, 1.0 - smoothstep(0.4, 3.0, oever));
           // schuimkoppen bij harde wind
-          float koppen = step(0.2, vSchaal) * smoothstep(0.45, 0.95, wind) * smoothstep(0.45, 0.9, vKam + ruis(p * 0.35 + tijd * 0.3) * 0.45);
-          schuim = clamp(max(branding, koppen) * smoothstep(0.25, 0.7, korrel) * 1.5, 0.0, 1.0);
+          // kleine, losse kopjes alleen op de hoogste toppen
+          float koppen = step(0.2, vSchaal) * smoothstep(0.6, 1.0, wind)
+            * smoothstep(0.75, 1.15, vKam + ruis(p * 0.9 + tijd * 0.4) * 0.35)
+            * smoothstep(0.55, 0.8, ruis(p * 0.23 - tijd * 0.15)) * 0.6;
+          schuim = clamp(max(branding * smoothstep(0.25, 0.7, korrel) * 1.5, koppen * smoothstep(0.2, 0.8, korrel)), 0.0, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.76, 0.78), schuim);
           diffuseColor.a = max(diffuseColor.a, schuim);
         }`)
-      .replace('#include <normal_fragment_maps>', `
-        vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-        vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * vNormalMapUv;
-        mapN.xy += texture2D(normalMap, uv2 * 0.31 + vec2(tijd * 0.011, -tijd * 0.007)).xy * 2.0 - 1.0;
-        mapN.xy += (texture2D(normalMap, uv2.yx * 2.7 - vec2(tijd * 0.031)).xy * 2.0 - 1.0) * 0.5;
-        mapN.xy *= normalScale * 0.65;
-        normal = normalize(tbn * mapN);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // windvlagen: sommige stukken water zijn gladder dan andere
+          float vlaag = 0.45 + 1.1 * ruis(vWereld.xz / 47.0 - vec2(tijd * 0.05, tijd * 0.02));
+          vec2 h = rimpels(vWereld.xz) * (0.025 + 0.11 * wind) * vlaag;
+          normal = normalize(normal - mat3(viewMatrix) * vec3(h.x, 0.0, h.y));
+        }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, schuim);')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         if (spiegelAan > 0.5) {
@@ -298,9 +307,7 @@ export function maakWater(water, rasters, velden, { wind, kwaliteit, spiegelen }
     if (!rasters.isWater(rasters.klasse[i])) return false;
     return !rasters.golvenOp(x, z) || velden.hoogteOp(x, z) + basis < golfPeil - 0.05;
   };
-  const normalen = golfNormalen();
   const uniforms = {
-    normalen,
     tijd: { value: 0 }, wind: { value: 0 }, windHoek: { value: 0.6 }, maat: { value: maat },
     afstand: { value: oeverAfstand(m, maat, nat) },
     spiegel: { value: null }, spiegelMatrix: { value: new THREE.Matrix4() }, spiegelAan: { value: 0 }
@@ -351,18 +358,10 @@ export function maakWater(water, rasters, velden, { wind, kwaliteit, spiegelen }
   const grootste = rooster ? golfPeil : vlak.map(w => w.peil).sort((a, b) => a - b)[vlak.length >> 1];
   const spiegel = spiegelen && grootste !== undefined ? new Spiegel(grootste - basis, uniforms) : null;
 
-  const zetWind = v => {
-    uniforms.wind.value = v;
-    materiaal.normalScale.setScalar(0.12 + v * 0.75);
-  };
+  const zetWind = v => { uniforms.wind.value = v; };
   zetWind(wind);
   return {
     groep, rand, spiegel, zetWind,
-    animeer: dt => {
-      uniforms.tijd.value += dt;
-      const snelheid = 0.006 + uniforms.wind.value * 0.03;
-      normalen.offset.x = (normalen.offset.x + dt * snelheid) % 1;
-      normalen.offset.y = (normalen.offset.y + dt * snelheid * 0.6) % 1;
-    }
+    animeer: dt => { uniforms.tijd.value += dt; }
   };
 }

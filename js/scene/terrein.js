@@ -120,3 +120,55 @@ export function maakMaquetteblok(velden, segmenten) {
   mesh.receiveShadow = true;
   return mesh;
 }
+
+// Hoogteversterking: Nederland is op ware schaal nauwelijks als reliëf te zien.
+export function versterkFactor(data, keuze) {
+  if (keuze !== 'auto') return Number(keuze);
+  const v = [];
+  for (let i = 0; i < data.dtm.length; i += 7) v.push(data.dtm[i]);
+  v.sort((a, b) => a - b);
+  const reliëf = (v[Math.floor(v.length * 0.98)] - v[Math.floor(v.length * 0.02)]) / data.maat;
+  return reliëf < 0.02 ? 3 : reliëf < 0.05 ? 2 : reliëf < 0.09 ? 1.4 : 1;
+}
+
+// Geeft een kopie van de data met versterkte maaiveldhoogtes (t.o.v. NAP 0).
+// Gebouwen en objecten behouden hun eigen afmetingen en schuiven mee omhoog of omlaag.
+export function versterkHoogtes(data, f) {
+  if (f === 1) return data;
+  const dtm = data.dtm.map(v => v * f);
+  const dsm = data.dsm.map((v, i) => dtm[i] + (v - data.dtm[i]));
+  const lod22 = data.gebouwen.lod22?.map(pand => {
+    let maaiveld = pand.maaiveld;
+    if (maaiveld == null) {
+      maaiveld = Infinity;
+      for (let i = 2; i < pand.verts.length; i += 3) maaiveld = Math.min(maaiveld, pand.verts[i]);
+    }
+    const verts = Float32Array.from(pand.verts);
+    for (let i = 2; i < verts.length; i += 3) verts[i] += maaiveld * (f - 1);
+    return { ...pand, verts, maaiveld: maaiveld * f };
+  }) ?? null;
+  return { ...data, dtm, dsm, gebouwen: { ...data.gebouwen, lod22 } };
+}
+
+// Gladgestreken maaiveld per hoekpunt, zodat hoogtelijnen rustig lopen zoals op een topokaart.
+export function zetLijnHoogte(geometrie, velden, data, straal = 9) {
+  const { n, maat, dtm } = data;
+  const r = Math.max(1, Math.round(straal / (maat / n)));
+  const veeg = (bron, stap, over) => {
+    const uit = new Float32Array(bron.length);
+    for (let a = 0; a < n; a++) {
+      for (let b = 0; b < n; b++) {
+        let som = 0;
+        for (let k = -r; k <= r; k++) som += bron[a * over + Math.min(n - 1, Math.max(0, b + k)) * stap];
+        uit[a * over + b * stap] = som / (2 * r + 1);
+      }
+    }
+    return uit;
+  };
+  let glad = dtm;
+  for (let i = 0; i < 2; i++) glad = veeg(veeg(glad, 1, n), n, 1);
+  const pos = geometrie.attributes.position;
+  const h = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) h[i] = velden.bemonster(glad, pos.getX(i), pos.getZ(i)) - velden.basis;
+  geometrie.setAttribute('lijnH', new THREE.BufferAttribute(h, 1));
+}

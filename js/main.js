@@ -4,7 +4,7 @@ import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } f
 import * as cache from './data/cache.js';
 import { haalEuropa } from './data/europa.js';
 import { Viewer } from './scene/viewer.js';
-import { KWALITEIT, huidigeKwaliteit, huidigeWind } from './kwaliteit.js';
+import { KWALITEIT, huidigeKwaliteit, huidigeWind, huidigeVersterking } from './kwaliteit.js';
 import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
 import { convergentie, naarMGRS } from './geo.js';
@@ -119,6 +119,8 @@ async function laad(g) {
     await viewer.bouw(data, meld);
     zetTijd();
     $('loopKnop').hidden = false;
+    $('lijnTekst').textContent = `Hoogtelijnen (om de ${String(viewer.lijnAfstand).replace('.', ',')} m)`;
+    viewer.lijnen.value = $('hoogtelijnen').checked ? 1 : 0;
     viewer.start();
     $('laden').hidden = true;
     window.__viewer = viewer;
@@ -161,7 +163,7 @@ function zetTijd() {
   const { hoogte, azimut } = zonnestand(nlTijd(dag, uur), gebied.lat, gebied.lon);
   viewer.licht.zetZon(hoogte, azimut - (gebied.europa ? 0 : convergentie(gebied.lat, gebied.lon)) * Math.PI / 180);
   const { op, onder } = opEnOnder(dag, gebied.lat, gebied.lon);
-  $('zonInfo').textContent = `Zon op ${op == null ? '–' : uurTekst(op)} · onder ${onder == null ? '–' : uurTekst(onder)} · ${Math.round(hoogte * 180 / Math.PI)}°${gebied.europa ? ' · NL-tijd' : ''}`;
+  $('zonInfo').textContent = `Zon op ${op == null ? '–' : uurTekst(op)} · onder ${onder == null ? '–' : uurTekst(onder)} · ${Math.round(hoogte * 180 / Math.PI)}°${gebied.europa ? ' · NL-tijd' : ''}${viewer.factor > 1 ? ` · hoogte ${String(viewer.factor).replace('.', ',')}×` : ''}`;
 }
 
 function planTijd() {
@@ -183,6 +185,13 @@ $('kwaliteit').addEventListener('change', e => {
   $('instellingen').hidden = true;
   laad(gebied); // detailniveau van data en objecten opnieuw opbouwen
 });
+$('hoogteKeuze').value = huidigeVersterking();
+$('hoogteKeuze').addEventListener('change', e => {
+  localStorage.setItem('tr-hoogte', e.target.value);
+  $('instellingen').hidden = true;
+  laad(gebied);
+});
+$('hoogtelijnen').addEventListener('change', e => { viewer.lijnen.value = e.target.checked ? 1 : 0; });
 $('wind').value = huidigeWind();
 $('wind').addEventListener('input', e => {
   localStorage.setItem('tr-wind', e.target.value);

@@ -7,14 +7,14 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { KWALITEIT, isMobiel, huidigeWind } from '../kwaliteit.js';
+import { KWALITEIT, isMobiel, huidigeWind, huidigeVersterking } from '../kwaliteit.js';
 import { maakRasters, ID } from './klassen.js';
 import { bewerkHoogte, verfGrond } from './grond.js';
 import { maakWater } from './water.js';
 import { maakBomen, maakRiet, maakGras } from './vegetatie.js';
 import { zoekPalen, maakStraatverlichting } from './straat.js';
 import { Licht } from './licht.js';
-import { maakHoogtevelden, maakTerrein, maakMaquetteblok } from './terrein.js';
+import { maakHoogtevelden, maakTerrein, maakMaquetteblok, versterkFactor, versterkHoogtes, zetLijnHoogte } from './terrein.js';
 import { maakGebouwen } from './gebouwen.js';
 
 const adem = () => new Promise(ok => setTimeout(ok, 30));
@@ -53,6 +53,7 @@ export class Viewer {
     this.wereld = new THREE.Group();
     this.scene.add(this.wereld);
     this.opties = { maquette: true, dof: false };
+    this.lijnen = { value: 0 };
     this.bijTekenen = new Set();
     this.klok = new THREE.Timer();
 
@@ -137,7 +138,8 @@ export class Viewer {
   // data: resultaat van stap 2
   async bouw(data, meld) {
     this.wis();
-    this.data = data;
+    const factor = this.factor = versterkFactor(data, huidigeVersterking());
+    data = this.data = versterkHoogtes(data, factor);
     meld('terrein', 'bezig');
     await adem();
     const rasters = this.rasters = maakRasters(data);
@@ -153,7 +155,12 @@ export class Viewer {
     textuur.needsUpdate = true;
     const segmenten = Math.min(this.q.segmenten, Math.ceil(data.maat * 2));
     this.terrein = maakTerrein(velden, segmenten, textuur);
-    verfGrond(this.terrein.material, rasters, data.maat);
+    zetLijnHoogte(this.terrein.geometry, velden, data);
+    const bereik = velden.bereik / factor;
+    this.lijnAfstand = bereik < 8 ? 1 : bereik < 45 ? 2.5 : bereik < 200 ? 10 : 25;
+    verfGrond(this.terrein.material, rasters, data.maat, {
+      lijnAan: this.lijnen, basis: velden.basis, factor, afstand: this.lijnAfstand
+    });
     this.blok = maakMaquetteblok(velden, Math.min(256, segmenten));
     this.blok.visible = this.opties.maquette;
     this.wereld.add(this.terrein, this.blok);

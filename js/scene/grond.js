@@ -142,7 +142,7 @@ function korrelTextuur() {
   return t;
 }
 
-export function verfGrond(materiaal, rasters, maat) {
+export function verfGrond(materiaal, rasters, maat, lijn) {
   const { m, klasse } = rasters;
   const d = new Uint8Array(m * m * 4);
   for (let j = 0; j < m; j++) {
@@ -182,8 +182,13 @@ export function verfGrond(materiaal, rasters, maat) {
     sh.uniforms.groen = { value: groen };
     sh.uniforms.korrel = { value: korrel };
     sh.uniforms.maat = { value: maat };
+    sh.uniforms.lijnAan = lijn.lijnAan;
+    sh.uniforms.lijnHoogte = { value: new THREE.Vector3(lijn.basis, lijn.factor, lijn.afstand) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float lijnH;\nvarying float vHoogte;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHoogte = lijnH;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D groen;\nuniform sampler2D korrel;\nuniform float maat;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D groen;\nuniform sampler2D korrel;\nuniform float maat;\nuniform float lijnAan;\nuniform vec3 lijnHoogte;\nvarying float vHoogte;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec4 w = texture2D(weging, vMapUv);
@@ -214,6 +219,14 @@ export function verfGrond(materiaal, rasters, maat) {
           // waterbodem donker, overal wat korrel dichtbij
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.022, 0.012), w.a);
           diffuseColor.rgb *= 1.0 + (texture2D(korrel, p / 17.0).r - 0.5) * 0.22;
+          if (lijnAan > 0.5) {
+            // werkelijke hoogte t.o.v. NAP; elke vijfde lijn dikker
+            float l = (vHoogte + lijnHoogte.x) / lijnHoogte.y / lijnHoogte.z;
+            float breed = max(fwidth(l), 1e-5);
+            float dik = abs(fract(l / 5.0 + 0.5) - 0.5) * 5.0 < 0.5 ? 3.6 : 2.0;
+            float streep = 1.0 - smoothstep(dik * 0.5, dik * 0.5 + 1.0, abs(fract(l + 0.5) - 0.5) / breed);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.36, 0.04), streep * 0.95 * (1.0 - w.a));
+          }
         }`);
   };
 }
