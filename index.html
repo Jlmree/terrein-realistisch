@@ -54,6 +54,7 @@
       <button id="screenshot" type="button">Screenshot</button>
       <button id="exporteer" type="button">Export .glb</button>
       <button id="loopKnop" type="button" hidden>Loopmodus</button>
+      <button id="artKnop" type="button">Artillerie</button>
       <button id="instelKnop" type="button">Instellingen</button>
     </div>
     <div id="instellingen" class="paneel" hidden>
@@ -79,6 +80,27 @@
       <label class="vink"><input id="mist" type="checkbox" checked> Lichte nevel</label>
       <label class="vink"><input id="dof" type="checkbox"> Scherptediepte</label>
     </div>
+    <div id="vuurPaneel" class="paneel" hidden>
+      <div class="rij">
+        <select id="munitie" aria-label="Munitie">
+          <option value="houwitser">Houwitser 155 mm</option>
+          <option value="mortier">Mortier 81 mm</option>
+          <option value="lucht">155 mm luchtexplosie</option>
+          <option value="rook">Rookgranaat</option>
+        </select>
+        <select id="salvo" aria-label="Aantal granaten">
+          <option value="1">1 schot</option>
+          <option value="6">6 granaten</option>
+          <option value="18">18 granaten</option>
+        </select>
+      </div>
+      <div class="rij">
+        <label class="vink"><input id="geluid" type="checkbox" checked> Geluid</label>
+        <button id="wisInslagen" type="button">Herstel terrein</button>
+      </div>
+      <p id="doelTekst">Tik op het terrein om te vuren.</p>
+    </div>
+
     <div id="tijdPaneel" class="paneel">
       <div class="rij">
         <input id="datum" type="date" aria-label="Datum">

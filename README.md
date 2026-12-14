@@ -61,6 +61,13 @@ Er zijn geen API-sleutels nodig. Coördinaten worden in RD (EPSG:28992) verwerkt
 | BGT (terreintypen) | [PDOK OGC API](https://api.pdok.nl/kadaster/bgt/ogc/v1) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster en bronhouders BGT. |
 | Plaatsnamen zoeken | [PDOK Locatieserver](https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster e.a. |
 
+### Artillerie
+
+Met de knop **Artillerie** tik je een doel aan en zie (en hoor) je de inslagen: houwitser, mortier,
+luchtexplosie of rook, met kraters, schroeiplekken, omgevallen bomen en beschadigde gebouwen.
+"Herstel terrein" bouwt het gebied opnieuw op. Het is een visuele simulatie, geen ballistische
+berekening: effecten en spreiding zijn op het oog gekozen.
+
 ### Buiten Nederland
 
 Minder gedetailleerd: hoogte op ongeveer 30 m, geen scherpe luchtfoto (de grond wordt uit de kaart

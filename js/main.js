@@ -7,7 +7,7 @@ import { Viewer } from './scene/viewer.js';
 import { KWALITEIT, huidigeKwaliteit, huidigeWind, huidigeVersterking } from './kwaliteit.js';
 import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
-import { convergentie, naarMGRS } from './geo.js';
+import { convergentie, naarMGRS, vanRD, lokaal } from './geo.js';
 import { download, exporteerGlb } from './export.js';
 
 const $ = id => document.getElementById(id);
@@ -125,6 +125,8 @@ async function laad(g) {
     $('loopKnop').hidden = false;
     $('lijnTekst').textContent = `Hoogtelijnen (om de ${String(viewer.lijnAfstand).replace('.', ',')} m)`;
     viewer.lijnen.value = $('hoogtelijnen').checked ? 1 : 0;
+    viewer.artillerie.geluid.aan = $('geluid').checked;
+    $('doelTekst').textContent = 'Tik op het terrein om te vuren.';
     viewer.start();
     $('laden').hidden = true;
     window.__viewer = viewer;
@@ -219,4 +221,37 @@ $('exporteer').addEventListener('click', async e => {
   }
   knop.disabled = false;
   knop.textContent = 'Export .glb';
+});
+
+// --- Artillerie -------------------------------------------------------------
+$('artKnop').addEventListener('click', () => {
+  const aan = $('vuurPaneel').hidden;
+  $('vuurPaneel').hidden = !aan;
+  $('artKnop').classList.toggle('actief', aan);
+  $('instellingen').hidden = true;
+});
+$('geluid').addEventListener('change', e => { if (viewer) viewer.artillerie.geluid.aan = e.target.checked; });
+$('wisInslagen').addEventListener('click', () => laad(gebied));
+
+function mgrsVan(punt) {
+  const p = gebied.europa
+    ? (([lon, lat]) => ({ lat, lon }))(lokaal(gebied.lat, gebied.lon).inverse([punt.x, -punt.z]))
+    : vanRD(gebied.cx + punt.x, gebied.cy - punt.z);
+  return naarMGRS(p.lat, p.lon);
+}
+
+// Een korte tik (geen sleep- of knijpbeweging) is een vuuropdracht.
+let tik = null;
+$('canvas3d').addEventListener('pointerdown', e => {
+  tik = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+});
+$('canvas3d').addEventListener('pointerup', e => {
+  const begin = tik;
+  tik = null;
+  if (!begin || !e.isPrimary || $('vuurPaneel').hidden || bezig) return;
+  if (Math.hypot(e.clientX - begin.x, e.clientY - begin.y) > 9 || performance.now() - begin.t > 450) return;
+  const doel = viewer.richtpunt(e.clientX, e.clientY);
+  if (!doel) return;
+  viewer.artillerie.vuurMissie(doel, $('munitie').value, Number($('salvo').value));
+  $('doelTekst').textContent = `Doel: ${mgrsVan(doel)}`;
 });

@@ -17,6 +17,7 @@ import { Licht } from './licht.js';
 import { maakHoogtevelden, maakTerrein, maakMaquetteblok, versterkFactor, versterkHoogtes, zetLijnHoogte } from './terrein.js';
 import { maakGebouwen } from './gebouwen.js';
 import { maakBruggen } from './bruggen.js';
+import { Artillerie } from './artillerie.js';
 
 const adem = () => new Promise(ok => setTimeout(ok, 30));
 
@@ -57,6 +58,8 @@ export class Viewer {
     this.lijnen = { value: 0 };
     this.bijTekenen = new Set();
     this.klok = new THREE.Timer();
+    this.artillerie = new Artillerie(this);
+    this.artillerie.waterId = ID.water;
 
     this.zetKwaliteit(kwaliteit);
     addEventListener('resize', () => this.pasMaat());
@@ -93,7 +96,9 @@ export class Viewer {
         this.licht.lucht.visible = this.licht.sterren.visible = false;
         const nat = this.water?.groep;
         if (nat) nat.visible = false;
+        this.artillerie.groep.visible = false;
         render(...args);
+        this.artillerie.groep.visible = true;
         if (nat) nat.visible = true;
         [this.licht.lucht.visible, this.licht.sterren.visible] = zicht;
       };
@@ -131,6 +136,7 @@ export class Viewer {
       o.isInstancedMesh && o.dispose();
     });
     this.wereld.clear();
+    this.artillerie.wis();
     this.water?.spiegel?.dispose();
     this.water = null;
     this.bijTekenen.clear();
@@ -160,7 +166,7 @@ export class Viewer {
     const bereik = velden.bereik / factor;
     this.lijnAfstand = bereik < 8 ? 1 : bereik < 45 ? 2.5 : bereik < 200 ? 10 : 25;
     verfGrond(this.terrein.material, rasters, data.maat, {
-      lijnAan: this.lijnen, basis: velden.basis, factor, afstand: this.lijnAfstand
+      lijnAan: this.lijnen, basis: velden.basis, factor, afstand: this.lijnAfstand, schade: this.artillerie.schade
     });
     this.blok = maakMaquetteblok(velden, Math.min(256, segmenten));
     this.blok.visible = this.opties.maquette;
@@ -194,6 +200,7 @@ export class Viewer {
       this.wereld.add(this.gras.groep);
     }
     this.straat = straat;
+    this.artillerie.begin(velden, rasters);
     meld('objecten', 'klaar');
 
     const m = data.maat;
@@ -202,6 +209,29 @@ export class Viewer {
     this.controls.minDistance = 8;
     this.controls.maxDistance = m * 3 + 200;
     this.controls.update();
+  }
+
+  // Het punt op terrein, gebouw of brug onder een schermpositie.
+  richtpunt(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    const straal = new THREE.Raycaster();
+    straal.setFromCamera(new THREE.Vector2((clientX - r.left) / r.width * 2 - 1, 1 - (clientY - r.top) / r.height * 2), this.camera);
+    const { origin: o, direction: d } = straal.ray;
+    const h = this.data.maat / 2, p = new THREE.Vector3();
+    let beste = null, afstand = Infinity;
+    // het terrein door langs de straal te stappen (veel sneller dan alle driehoeken)
+    for (let t = 0; t < this.data.maat * 5; t += 0.7) {
+      p.copy(d).multiplyScalar(t).add(o);
+      if (Math.abs(p.x) <= h && Math.abs(p.z) <= h && p.y <= this.artillerie.oppervlak(p.x, p.z).y) {
+        beste = p.clone();
+        afstand = t;
+        break;
+      }
+    }
+    const vast = ['Gebouwen', 'Bruggen'].map(n => this.wereld.getObjectByName(n)).filter(Boolean);
+    const raak = straal.intersectObjects(vast, true)[0];
+    if (raak && raak.distance < afstand) beste = raak.point;
+    return beste;
   }
 
   // loopmodus: niet door gebouwen of het water lopen
@@ -229,12 +259,18 @@ export class Viewer {
     const dt = Math.min(this.klok.getDelta(), 0.1);
     if (this.controls.enabled) this.controls.update();
     for (const f of this.bijTekenen) f(dt, this.klok.getElapsed());
+    this.artillerie.werkBij(dt, this.camera);
     if (this.bloom) {
       // overdag nauwelijks gloed (de lucht zou alles overstralen), 's nachts om lampen en ramen
       const nacht = this.licht.nacht ?? 0;
       this.bloom.enabled = nacht > 0.05;
       this.bloom.strength = 0.45 * nacht;
       this.bloom.threshold = 0.9;
+      // gloed rond explosies, alleen in het donker (overdag overstraalt de lucht alles)
+      if (this.artillerie.gloed > 0 && nacht > 0.5) {
+        this.bloom.enabled = true;
+        this.bloom.strength = 0.7;
+      }
     }
     const doel = this.controls.enabled ? this.controls.target : this.camera.position;
     const afstand = this.camera.position.distanceTo(doel);
@@ -257,7 +293,10 @@ export class Viewer {
     if (this.dofPass.enabled) this.dofPass.uniforms.focus.value = this.controls.enabled ? afstand : 15;
     this.water?.spiegel?.teken(this.renderer, this.scene, this.camera,
       [this.water.groep, ...(this.gras ? [this.gras.groep] : [])]);
+    const schok = this.artillerie.trilling();
+    if (schok) this.camera.position.add(schok);
     this.composer.render(dt);
+    if (schok) this.camera.position.sub(schok);
   }
 
   start() {

@@ -184,12 +184,13 @@ export function verfGrond(materiaal, rasters, maat, lijn) {
     sh.uniforms.korrel = { value: korrel };
     sh.uniforms.maat = { value: maat };
     sh.uniforms.lijnAan = lijn.lijnAan;
+    sh.uniforms.schade = { value: lijn.schade };
     sh.uniforms.lijnHoogte = { value: new THREE.Vector3(lijn.basis, lijn.factor, lijn.afstand) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float lijnH;\nvarying float vHoogte;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHoogte = lijnH;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D groen;\nuniform sampler2D korrel;\nuniform float maat;\nuniform float lijnAan;\nuniform vec3 lijnHoogte;\nvarying float vHoogte;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D weging;\nuniform sampler2D groen;\nuniform sampler2D korrel;\nuniform float maat;\nuniform float lijnAan;\nuniform vec3 lijnHoogte;\nuniform sampler2D schade;\nvarying float vHoogte;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec4 w = texture2D(weging, vMapUv);
@@ -222,6 +223,9 @@ export function verfGrond(materiaal, rasters, maat, lijn) {
           // waterbodem donker, overal wat korrel dichtbij
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.022, 0.012), w.a);
           diffuseColor.rgb *= 1.0 + (texture2D(korrel, p / 17.0).r - 0.5) * 0.22;
+          // schroeiplekken van inslagen
+          vec4 roet = texture2D(schade, vMapUv);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.0045, 0.0035), roet.a * 0.92);
           if (lijnAan > 0.5) {
             // werkelijke hoogte t.o.v. NAP; elke vijfde lijn dikker
             float l = (vHoogte + lijnHoogte.x) / lijnHoogte.y / lijnHoogte.z;

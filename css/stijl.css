@@ -33,6 +33,9 @@ output { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums;
 #werkbalk button { background: rgba(20,25,31,.85); }
 #werkbalk button.actief { background: #2f7d4f; }
 #instellingen { position: absolute; top: calc(58px + env(safe-area-inset-top)); right: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+#vuurPaneel { position: absolute; top: calc(108px + env(safe-area-inset-top)); left: 8px; display: flex; flex-direction: column; gap: 6px; max-width: calc(100% - 16px); }
+#vuurPaneel p { margin: 0; font-size: 12px; opacity: .9; }
+@media (min-width: 640px) { #vuurPaneel { top: calc(58px + env(safe-area-inset-top)); } }
 #tijdPaneel { position: absolute; left: 8px; right: 8px; bottom: calc(22px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 #datum { background: #2b343f; color: inherit; border: 1px solid #44505d; border-radius: 8px; padding: 4px 6px; color-scheme: dark; }
 #zonInfo { font-size: 12px; opacity: .85; }
