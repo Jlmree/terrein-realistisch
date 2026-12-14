@@ -271,7 +271,8 @@ $('canvas3d').addEventListener('pointerup', e => {
   const begin = tik;
   tik = null;
   if (!begin || !e.isPrimary || ($('vuurPaneel').hidden && !spel?.actief) || bezig) return;
-  if (Math.hypot(e.clientX - begin.x, e.clientY - begin.y) > 9 || performance.now() - begin.t > 450) return;
+  const plek = spel?.fase === 'plek'; // daar mag een tik wat slordiger zijn
+  if (Math.hypot(e.clientX - begin.x, e.clientY - begin.y) > (plek ? 18 : 9) || performance.now() - begin.t > (plek ? 900 : 450)) return;
   if (spel?.fase === 'spel') return spel.tik(e.clientX, e.clientY);
   if (spel?.fase === 'plek') return plaatsBasis(e.clientX, e.clientY);
   const doel = viewer.richtpunt(e.clientX, e.clientY);

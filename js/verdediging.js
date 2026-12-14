@@ -91,21 +91,17 @@ export class Verdediging {
     this.stap = dt => this.werkBij(dt);
   }
 
-  // open, droge en vlakke plek zo dicht mogelijk bij (x, z)
+  // de dichtstbijzijnde droge plek buiten een gebouw; jij kiest, dus verder geen eisen
   vrijePlek(x, z) {
     const { rasters, velden } = this.viewer;
-    const h = velden.maat / 2 - 12;
+    const h = velden.maat / 2 - 8;
     const goed = (px, pz) => {
       if (Math.abs(px) > h || Math.abs(pz) > h) return false;
-      for (let dx = -6; dx <= 6; dx += 3) {
-        for (let dz = -6; dz <= 6; dz += 3) {
-          if (rasters.bebouwd(px + dx, pz + dz) || rasters.klasseOp(px + dx, pz + dz) === ID.water) return false;
-        }
-      }
-      return Math.abs(velden.hoogteOp(px + 4, pz) - velden.hoogteOp(px - 4, pz)) < 3;
+      return [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) =>
+        !rasters.bebouwd(px + dx, pz + dz) && rasters.klasseOp(px + dx, pz + dz) !== ID.water);
     };
-    for (let r = 0; r < velden.maat / 2; r += 5) {
-      for (let a = 0; a < 6.283; a += 5 / Math.max(r, 5)) {
+    for (let r = 0; r <= 60; r += 2) {
+      for (let a = 0; a < 6.283; a += 2 / Math.max(r, 2)) {
         const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
         if (goed(px, pz)) return new THREE.Vector3(px, velden.hoogteOp(px, pz), pz);
       }
@@ -128,7 +124,7 @@ export class Verdediging {
 
   // --- routes ------------------------------------------------------------------
   // Kortste weg van elke cel naar de stelling (Dijkstra): wegen zijn goedkoop, huizen en water dicht.
-  maakRoutes(post) {
+  maakRoutes(post, dwars = false) {
     const { rasters, velden } = this.viewer;
     const maat = velden.maat, cel = Math.max(3, maat / 320), n = Math.ceil(maat / cel);
     const midden = i => (i + 0.5) * cel - maat / 2;
@@ -142,11 +138,13 @@ export class Verdediging {
         brug[k] = rasters.gebouw[r] === 2 ? 1 : 0;
         const klasse = rasters.klasseOp(x, z);
         if (brug[k]) prijs[k] = 1;
-        else if (rasters.gebouw[r] === 1 || klasse === ID.water) prijs[k] = Infinity;
+        else if (klasse === ID.water) prijs[k] = Infinity;
+        // ingesloten basis: dan desnoods dwars door de bebouwing
+        else if (rasters.gebouw[r] === 1) prijs[k] = dwars ? 15 : Infinity;
         else prijs[k] = snel[klasse] ?? 4;
       }
     }
-    const kost = new Float32Array(n * n).fill(Infinity), lengte = new Float32Array(n * n), volgende = new Int32Array(n * n).fill(-1);
+    const kost = new Float64Array(n * n).fill(Infinity), lengte = new Float32Array(n * n), volgende = new Int32Array(n * n).fill(-1);
     const hoop = [];
     const erin = (w, k) => {
       let i = hoop.push([w, k]) - 1;
@@ -197,13 +195,14 @@ export class Verdediging {
   }
 
   // beginpunten van de aanval: ver genoeg weg, liefst op een weg aan de kaartrand
-  zoekIngangen(routes, post) {
+  zoekIngangen(routes, post, ruim = false) {
     const { n, midden, prijs, kost, lengte } = routes;
-    const maat = this.viewer.velden.maat, min = Math.min(200, maat * 0.4);
+    const maat = this.viewer.velden.maat, min = Math.min(200, maat * 0.4) * (ruim ? 0.4 : 1);
+    const max = ruim ? Infinity : Math.max(BEREIK, min * 2);
     const punten = [];
     for (let k = 0; k < n * n; k++) {
       const x = midden(k % n), z = midden(Math.floor(k / n));
-      if (kost[k] === Infinity || Math.hypot(x - post.x, z - post.z) < min || lengte[k] > Math.max(BEREIK, min * 2)) continue;
+      if (kost[k] === Infinity || Math.hypot(x - post.x, z - post.z) < min || lengte[k] > max) continue;
       const rand = Math.max(Math.abs(x), Math.abs(z)) > maat / 2 - 12;
       punten.push({ k, x, z, punten: (rand ? 2 : 0) + (prijs[k] === 1 ? 3 : 0) + Math.random() });
     }
@@ -272,10 +271,15 @@ export class Verdediging {
   // geeft een foutmelding terug als het hier niet kan
   zetBasis(doel) {
     const plek = this.vrijePlek(doel.x, doel.z);
-    if (!plek || Math.hypot(plek.x - doel.x, plek.z - doel.z) > 30) return 'Hier is geen ruimte. Kies een open, droge plek.';
-    const routes = this.maakRoutes(plek);
-    const ingangen = this.zoekIngangen(routes, plek);
-    if (!ingangen.length) return 'Hier kan de vijand niet komen. Kies een andere plek.';
+    if (!plek) return 'Dit is water. Tik op het land.';
+    let routes, ingangen = [];
+    // eerst over de wegen; lukt dat niet, dan ruimer zoeken
+    for (const [dwars, ruim] of [[false, false], [false, true], [true, true]]) {
+      routes = this.maakRoutes(plek, dwars);
+      ingangen = this.zoekIngangen(routes, plek, ruim);
+      if (ingangen.length) break;
+    }
+    if (!ingangen.length) return 'Hier kan de vijand niet komen (een eiland?). Kies een andere plek.';
     this.routes = routes;
     this.ingangen = ingangen;
     this.post = plek;
