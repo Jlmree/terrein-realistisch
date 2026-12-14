@@ -291,6 +291,7 @@ export class Artillerie {
     const k = (hex, f = 1) => new THREE.Color(hex).multiplyScalar(f);
     const n = a => Math.round(a * q);
     this.geluid.knal(m.bom ? afstand * 0.4 : afstand, R > 3);
+    this.bijInslag?.(plek, m);
 
     if (m.scherm) {
       for (let i = 0; i < n(m.rook); i++) {

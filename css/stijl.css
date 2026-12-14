@@ -43,15 +43,12 @@ output { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums;
 #spelPaneel p { margin: 0; font-size: 13px; min-height: 2.8em; white-space: pre-line; }
 .stand { justify-content: space-between; flex-wrap: nowrap; font-size: 12px; }
 .stand meter { width: 70px; }
-#windPijl { display: inline-block; font-size: 17px; }
-.regel { display: grid; grid-template-columns: 58px 36px 1fr 36px 40px; align-items: center; gap: 6px; font-size: 13px; }
-.regel button { padding: 3px 0; }
-.regel input { width: 100%; min-width: 0; }
-.regel output { min-width: 0; }
-#vuurKnop { flex: 1; background: #a3361f; border-color: #d2593d; font-weight: 700; }
-#vuurKnop:hover:not(:disabled) { background: #bb4128; }
+.wapens { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 6px; }
+.wapens button { padding: 11px 4px; font-weight: 600; }
+.wapens button.actief { background: #a3361f; border-color: #f0a080; }
+.wapens button.laadt { opacity: .5; }
 #spelPaneel .rij button { padding: 7px 10px; }
-body.duel #screenshot, body.duel #exporteer, body.duel #loopKnop, body.duel #artKnop { display: none; }
+body.spel #screenshot, body.spel #exporteer, body.spel #loopKnop, body.spel #artKnop { display: none; }
 #tijdPaneel { position: absolute; left: 8px; right: 8px; bottom: calc(22px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 #datum { background: #2b343f; color: inherit; border: 1px solid #44505d; border-radius: 8px; padding: 4px 6px; color-scheme: dark; }
 #zonInfo { font-size: 12px; opacity: .85; }

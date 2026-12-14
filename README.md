@@ -69,11 +69,12 @@ uitgegraven kraters, ingestorte huizen, afgebroken en verschroeide bomen en bran
 "Herstel terrein" bouwt het gebied opnieuw op. Het is een visuele simulatie, geen ballistische
 berekening: effecten en spreiding zijn op het oog gekozen.
 
-### Artillerieduel
+### Aanval afslaan
 
-Met **Duel** speel je om de beurt tegen de computer op je eigen gebied. Kies richting, hoek en lading en
-houd rekening met de wind (die blijft het hele duel gelijk); heuvels en gebouwen zitten in de weg en de schade blijft liggen. Drie
-niveaus. Een gebied van 500 tot 1000 m speelt het prettigst.
+Met **Verdedigen** wordt je eigen gebied een slagveld. Vijandelijke voertuigen rijden in vijf golven over
+de wegen en bruggen naar je stelling. Tik op een voertuig of op de grond om te vuren met mortier,
+houwitser of vliegtuigbom. Drie niveaus: op makkelijk mikt het vuur vooruit op het aangetikte voertuig,
+op moeilijk moet je dat zelf doen. Een gebied van 500 tot 1000 m speelt het prettigst.
 
 ### Buiten Nederland
 
