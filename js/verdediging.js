@@ -266,6 +266,14 @@ export class Verdediging {
     const h = velden.hoogteOp(0, 0), m = velden.maat;
     this.naarBeeld = { pos: new THREE.Vector3(0, h + m * 0.95 + 60, m * 0.6), doel: new THREE.Vector3(0, h, 0), t: 0 };
     this.viewer.bijTekenen.add(this.stap);
+    this.schuiven(true);
+  }
+
+  schuiven(aan) {
+    const c = this.viewer.controls;
+    c.screenSpacePanning = !aan;
+    c.touches.ONE = aan ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    c.mouseButtons.LEFT = aan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
   }
 
   // geeft een foutmelding terug als het hier niet kan
@@ -296,6 +304,11 @@ export class Verdediging {
     return null;
   }
 
+  wisBasis() {
+    this.opruimen(this.basis);
+    this.basis = this.post = null;
+  }
+
   opruimen(ding) {
     ding?.removeFromParent();
     ding?.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
@@ -306,6 +319,7 @@ export class Verdediging {
     if (this.fase !== 'plek' || !this.post) return false;
     this.niveau = NIVEAUS[niveau] ?? NIVEAUS.gemiddeld;
     this.fase = 'spel';
+    this.schuiven(false);
     this.maakVrij(this.post, 14);
     this.merk.scale.setScalar(1);
     this.mikringen = [];
@@ -334,6 +348,7 @@ export class Verdediging {
     if (!this.actief) return;
     this.actief = false;
     this.fase = 'uit';
+    this.schuiven(false);
     const art = this.viewer.artillerie;
     art.bijInslag = null;
     art.wachtrij = [];

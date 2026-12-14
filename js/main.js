@@ -15,13 +15,13 @@ const $ = id => document.getElementById(id);
 
 // Na een update kan de browser nog de oude pagina uit zijn geheugen tonen terwijl de code al
 // nieuw is. Dan ontbreken er onderdelen: haal alles eenmalig vers op.
-if (!$('spelMenu') && !sessionStorage.getItem('tr-ververst')) {
+if (!$('vizier') && !sessionStorage.getItem('tr-ververst')) {
   sessionStorage.setItem('tr-ververst', '1');
   await Promise.all([location.pathname, 'css/stijl.css'].map(u => fetch(u, { cache: 'reload' })));
   location.reload();
   await new Promise(() => {});
 }
-if ($('spelMenu')) sessionStorage.removeItem('tr-ververst');
+if ($('vizier')) sessionStorage.removeItem('tr-ververst');
 
 const STAPPEN = [
   ['hoogte', 'Hoogte (AHN)'],
@@ -267,6 +267,9 @@ let tik = null;
 $('canvas3d').addEventListener('pointerdown', e => {
   tik = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
 });
+$('canvas3d').addEventListener('pointermove', e => {
+  if (tik && e.isPrimary && Math.hypot(e.clientX - tik.x, e.clientY - tik.y) > 24) opnieuwMikken();
+});
 $('canvas3d').addEventListener('pointerup', e => {
   const begin = tik;
   tik = null;
@@ -285,7 +288,7 @@ $('canvas3d').addEventListener('pointerup', e => {
 function stopSpel() {
   spel?.stop();
   document.body.classList.remove('spel');
-  for (const id of ['spelPlek', 'hud', 'spelMenu']) $(id).hidden = true;
+  for (const id of ['spelPlek', 'vizier', 'hud', 'spelMenu']) $(id).hidden = true;
   $('tijdPaneel').hidden = false;
 }
 
@@ -300,17 +303,35 @@ function kiesBasis() {
   document.body.classList.add('spel');
   spel.kiesPlek($('spelNiveau').value);
   spel.bijEinde = (titel, tekst) => toonMenu(titel, tekst, false);
-  $('plekTekst').textContent = 'Tik waar je basis moet komen.';
-  $('spelBegin').disabled = true;
-  $('spelPlek').hidden = false;
+  $('plekTekst').textContent = 'Schuif de kaart tot het kruis op de goede plek staat, of tik op de kaart.';
+  $('spelBegin').textContent = 'Start hier';
+  $('spelPlek').hidden = $('vizier').hidden = false;
 }
 
+// zet de basis op een schermpositie; geeft true als het gelukt is
 function plaatsBasis(x, y) {
-  const doel = viewer.richtpunt(x, y);
-  if (!doel) return;
-  const fout = spel.zetBasis(doel);
-  $('plekTekst').textContent = fout ?? `Basis op ${mgrsVan(spel.post)}. Tik ergens anders om te verplaatsen.`;
-  $('spelBegin').disabled = !spel.post;
+  try {
+    const doel = viewer.richtpunt(x, y);
+    const fout = doel ? spel.zetBasis(doel) : 'Daar is geen grond. Schuif de kaart.';
+    $('plekTekst').textContent = fout ?? `Basis op ${mgrsVan(spel.post)}.`;
+    if (fout) return false;
+    $('spelBegin').textContent = 'Start';
+    $('vizier').hidden = true;
+    return true;
+  } catch (e) {
+    // zichtbaar maken, zodat een fout op de telefoon niet stil blijft
+    console.error(e);
+    $('plekTekst').textContent = `Er ging iets mis: ${e.message}`;
+    return false;
+  }
+}
+
+// wie na het tikken weer gaat schuiven, mikt opnieuw met het kruis
+function opnieuwMikken() {
+  if (spel?.fase !== 'plek' || !spel.post) return;
+  spel.wisBasis();
+  $('spelBegin').textContent = 'Start hier';
+  $('vizier').hidden = false;
 }
 
 // stap 2: spelen, met zo min mogelijk op het scherm
@@ -318,7 +339,7 @@ function beginSpel() {
   if (!spel.start($('spelNiveau').value)) return;
   viewer.artillerie.geluid.aan = $('geluid').checked;
   viewer.artillerie.geluid.klaar();
-  $('spelPlek').hidden = true;
+  $('spelPlek').hidden = $('vizier').hidden = true;
   $('hud').hidden = false;
 }
 
@@ -347,6 +368,10 @@ $('spelKnop').addEventListener('click', kiesBasis);
 $('plekTerug').addEventListener('click', verlaatSpel);
 $('spelBegin').addEventListener('click', () => {
   // op de telefoon ook de adresbalk weg
+  if (!spel.post) {
+    const r = $('canvas3d').getBoundingClientRect();
+    if (!plaatsBasis(r.left + r.width / 2, r.top + r.height / 2)) return;
+  }
   if (isMobiel()) document.documentElement.requestFullscreen?.().catch(() => {});
   beginSpel();
 });

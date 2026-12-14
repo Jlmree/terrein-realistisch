@@ -39,6 +39,8 @@ output { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums;
 #spelPlek { position: absolute; left: 8px; right: 8px; bottom: calc(22px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
 #spelPlek p { margin: 0; font-size: 14px; text-align: center; }
 #spelPlek .hoofdknop { flex: 1; }
+#vizier { position: absolute; top: 50%; left: 50%; width: 54px; height: 54px; margin: -27px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 4px #000; pointer-events: none;
+  background: linear-gradient(#fff, #fff) center / 3px 22px no-repeat, linear-gradient(#fff, #fff) center / 22px 3px no-repeat; }
 body.spel #werkbalk, body.spel #tijdPaneel { display: none; }
 
 /* spelbeeld: alleen het hoognodige bovenop de 3D-weergave */

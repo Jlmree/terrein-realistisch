@@ -71,7 +71,7 @@ berekening: effecten en spreiding zijn op het oog gekozen.
 
 ### Aanval afslaan
 
-Met **Verdedigen** wijs je eerst zelf op de kaart aan waar je basis komt. Vijandelijke voertuigen rijden
+Met **Verdedigen** kies je eerst zelf waar je basis komt: schuif de kaart onder het kruis of tik op de plek. Vijandelijke voertuigen rijden
 daarna in vijf golven over de wegen en bruggen naar die basis. Kies onderin mortier, houwitser of
 vliegtuigbom en tik op een voertuig of op de grond. Een rode pijl aan de rand wijst naar aanvallers buiten
 beeld; tik erop om die kant op te kijken. Met ← pauzeer je of ga je terug. Drie niveaus: op makkelijk mikt
