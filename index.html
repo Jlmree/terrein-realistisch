@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <title>Terrein Realistisch</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/stijl.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "leaflet": "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.esm.js",
+      "proj4": "https://cdn.jsdelivr.net/npm/proj4@2.23.0/+esm",
+      "mgrs": "https://cdn.jsdelivr.net/npm/mgrs@2.2.0/+esm"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- STAP 1: gebied kiezen -->
+  <section id="kaartScherm">
+    <div id="kaart"></div>
+    <form id="zoekForm" class="paneel" autocomplete="off">
+      <input id="zoekVeld" type="search" placeholder="Plaatsnaam of MGRS (bijv. 32U LD 1234 5678)" aria-label="Zoeken">
+      <button type="submit">Zoek</button>
+      <ul id="zoekResultaten" hidden></ul>
+    </form>
+    <div id="kiesPaneel" class="paneel">
+      <div class="rij">
+        <label for="grootte">Zijde</label>
+        <input id="grootte" type="range" min="100" max="2000" step="50" value="500">
+        <output id="grootteTekst">500 m</output>
+      </div>
+      <div class="rij">
+        <button type="button" data-maat="250">250 m</button>
+        <button type="button" data-maat="500">500 m</button>
+        <button type="button" data-maat="1000">1000 m</button>
+        <label class="vink"><input id="mgrsAan" type="checkbox"> MGRS-raster</label>
+      </div>
+      <p id="waarschuwing" hidden>Groot gebied: laden duurt langer en het detailniveau wordt automatisch verlaagd.</p>
+      <p id="kiesInfo">Tik op de kaart om het middelpunt te kiezen.</p>
+      <button id="genereer" class="hoofdknop" type="button" disabled>Genereer 3D</button>
+    </div>
+  </section>
+
+  <!-- 3D-weergave -->
+  <section id="scherm3d" hidden>
+    <canvas id="canvas3d"></canvas>
+    <div id="werkbalk">
+      <button id="terug" type="button">← Kaart</button>
+      <button id="screenshot" type="button">Screenshot</button>
+      <button id="exporteer" type="button">Export .glb</button>
+      <button id="loopKnop" type="button" hidden>Loopmodus</button>
+      <button id="instelKnop" type="button">Instellingen</button>
+    </div>
+    <div id="instellingen" class="paneel" hidden>
+      <label>Kwaliteit
+        <select id="kwaliteit">
+          <option value="laag">Laag</option>
+          <option value="middel">Middel</option>
+          <option value="hoog">Hoog</option>
+        </select>
+      </label>
+      <label class="vink"><input id="maquette" type="checkbox" checked> Maquetteblok (grondlagen)</label>
+      <label class="vink"><input id="mist" type="checkbox" checked> Lichte nevel</label>
+      <label class="vink"><input id="dof" type="checkbox"> Scherptediepte</label>
+    </div>
+    <div id="tijdPaneel" class="paneel">
+      <div class="rij">
+        <input id="datum" type="date" aria-label="Datum">
+        <span id="zonInfo"></span>
+      </div>
+      <div class="rij">
+        <input id="uur" type="range" min="0" max="24" step="0.0833" aria-label="Tijdstip">
+        <output id="uurTekst"></output>
+      </div>
+    </div>
+    <div id="joystick" hidden><div id="knuppel"></div></div>
+    <p id="bron">© Kadaster / PDOK · AHN · 3DBAG (TU Delft, CC BY 4.0)</p>
+  </section>
+
+  <div id="laden" hidden>
+    <div class="paneel">
+      <h2>3D-omgeving opbouwen</h2>
+      <progress id="laadbalk" max="100" value="0"></progress>
+      <ul id="laadStappen"></ul>
+      <p id="laadFout" hidden></p>
+      <button id="laadSluit" type="button" hidden>Terug naar de kaart</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

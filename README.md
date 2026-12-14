@@ -1,0 +1,53 @@
+# Terrein Realistisch
+
+Kies een vierkant stuk van Nederland op de kaart en bekijk het als 3D-omgeving met echte hoogtes,
+gebouwen met dakvormen en zonlicht op de werkelijke positie.
+
+**Live:** https://jlmree.github.io/terrein-realistisch/
+
+## Gebruik
+
+1. Tik op de kaart om het middelpunt te kiezen, of zoek op plaatsnaam of MGRS (bijv. `32U LD 1350 5050`).
+2. Kies de zijde van het vierkant (100 – 2000 m) en druk op **Genereer 3D**.
+3. Draai, zoom en kantel. Met de schuifregelaars kies je datum en tijdstip.
+
+Opgehaalde data wordt per gebied in de browser bewaard (IndexedDB), zodat hetzelfde gebied snel weer opent.
+
+## Lokaal draaien
+
+Er is geen build-stap. Start een eenvoudige webserver in deze map en open http://localhost:8765:
+
+```
+python -m http.server 8765
+```
+
+## Opbouw
+
+| Pad | Inhoud |
+| --- | --- |
+| `index.html`, `css/` | interface |
+| `js/kaart.js`, `js/mgrsraster.js` | gebied kiezen, zoeken, MGRS-raster |
+| `js/data/` | ophalen van open data, GeoTIFF-lezer, cache |
+| `js/scene/` | 3D-weergave: terrein, gebouwen, licht |
+| `js/zon.js` | zonnestand |
+| `js/export.js` | screenshot en `.glb`-export |
+
+Bibliotheken (via importmap, van jsDelivr): [Three.js](https://threejs.org) (MIT),
+[Leaflet](https://leafletjs.com) (BSD-2), [proj4js](https://github.com/proj4js/proj4js) (MIT),
+[mgrs](https://github.com/proj4js/mgrs) (MIT).
+
+## Databronnen en licenties
+
+Er zijn geen API-sleutels nodig. Coördinaten worden in RD (EPSG:28992) verwerkt.
+
+| Data | Dienst | Licentie en bronvermelding |
+| --- | --- | --- |
+| AHN (hoogte, DTM en DSM, 0,5 m) | [PDOK WCS](https://service.pdok.nl/rws/ahn/wcs/v1_0?service=WCS&request=GetCapabilities) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.nl). Bron: Actueel Hoogtebestand Nederland. |
+| Luchtfoto (Actueel_orthoHR) | [PDOK WMS/WMTS](https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?service=WMS&request=GetCapabilities) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Beeldmateriaal Nederland / PDOK. |
+| BRT-achtergrondkaart | [PDOK WMTS](https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster. |
+| 3DBAG (gebouwen LoD2.2) | [api.3dbag.nl](https://api.3dbag.nl) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © 3DBAG door de 3D geoinformation research group (TU Delft) en 3DGI, [docs.3dbag.nl/copyright](https://docs.3dbag.nl/en/copyright/). |
+| BAG (terugval voor gebouwcontouren) | [PDOK OGC API](https://api.pdok.nl/kadaster/bag/ogc/v2) | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/deed.nl). Bron: Kadaster. |
+| BGT (terreintypen) | [PDOK OGC API](https://api.pdok.nl/kadaster/bgt/ogc/v1) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster en bronhouders BGT. |
+| Plaatsnamen zoeken | [PDOK Locatieserver](https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl). Bron: Kadaster e.a. |
+
+Gebruik je screenshots of geëxporteerde modellen verder, neem dan deze bronvermelding over.

@@ -1,0 +1,174 @@
+// Verbindt kaart, data, 3D-weergave en bediening.
+import { maakKaart } from './kaart.js';
+import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } from './data/ophalen.js';
+import * as cache from './data/cache.js';
+import { Viewer } from './scene/viewer.js';
+import { KWALITEIT, huidigeKwaliteit, isMobiel } from './kwaliteit.js';
+import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
+import { convergentie, naarMGRS } from './geo.js';
+import { download, exporteerGlb } from './export.js';
+
+const $ = id => document.getElementById(id);
+
+const STAPPEN = [
+  ['hoogte', 'Hoogte (AHN)'],
+  ['luchtfoto', 'Luchtfoto'],
+  ['gebouwen', 'Gebouwen (3DBAG)'],
+  ['terreintypen', 'Terreintypen (BGT)'],
+  ['terrein', 'Terrein opbouwen'],
+  ['objecten', 'Objecten plaatsen']
+];
+
+let viewer = null;
+let gebied = null;
+let bezig = false;
+
+const kaart = maakKaart(g => laad(g));
+
+// --- Laadbalk ---------------------------------------------------------------
+function maakLaadlijst() {
+  $('laadStappen').replaceChildren(...STAPPEN.map(([id, naam]) => {
+    const li = document.createElement('li');
+    li.id = `stap-${id}`;
+    li.append(Object.assign(document.createElement('span'), { textContent: naam }), document.createElement('span'));
+    return li;
+  }));
+  $('laadbalk').value = 0;
+  $('laadFout').hidden = $('laadSluit').hidden = true;
+}
+
+function meld(id, status, detail) {
+  const li = $(`stap-${id}`);
+  if (status) li.className = status;
+  li.lastChild.textContent = status === 'klaar' ? '✓' : detail ?? (status === 'bezig' ? '…' : '');
+  $('laadbalk').value = document.querySelectorAll('#laadStappen li.klaar').length / STAPPEN.length * 100;
+}
+
+async function stap(id, werk) {
+  meld(id, 'bezig');
+  const uit = await werk(d => meld(id, null, d));
+  meld(id, 'klaar');
+  return uit;
+}
+
+async function haalData(g, kwaliteit) {
+  const sleutel = cache.sleutel(g, kwaliteit);
+  const bewaard = await cache.lees(sleutel);
+  if (bewaard) {
+    for (const id of ['hoogte', 'luchtfoto', 'gebouwen', 'terreintypen']) meld(id, 'klaar');
+    return bewaard;
+  }
+  const q = KWALITEIT[kwaliteit];
+  // 0,5 m bij kleine gebieden, grover bij grote
+  const n = Math.min(Math.round(g.maat * 2), q.segmenten + 1);
+  const [hoogte, foto, gebouwen, typen] = await Promise.all([
+    stap('hoogte', async () => {
+      const [dtm, dsm] = await Promise.all([haalHoogte(g, 'dtm_05m', n), haalHoogte(g, 'dsm_05m', n)]);
+      const ruw = Float32Array.from(dtm);
+      vulGaten(dtm, n);
+      for (let i = 0; i < dsm.length; i++) if (Number.isNaN(dsm[i])) dsm[i] = dtm[i];
+      return { dtm, dsm, ruw };
+    }),
+    stap('luchtfoto', () => haalLuchtfoto(g, q.foto)),
+    stap('gebouwen', m => haalGebouwen(g, m)),
+    stap('terreintypen', m => haalTerreintypen(g, m).catch(e => { console.warn(e); return null; }))
+  ]);
+  const data = { ...g, n, dtm: hoogte.dtm, dsm: hoogte.dsm, foto, gebouwen, typen };
+  // alleen volledige resultaten bewaren
+  if (typen && gebouwen.lod22) await cache.bewaar(sleutel, data);
+  return data;
+}
+
+async function laad(g) {
+  if (bezig) return;
+  bezig = true;
+  gebied = g;
+  maakLaadlijst();
+  $('laden').hidden = false;
+  try {
+    const kwaliteit = huidigeKwaliteit();
+    const data = await haalData(g, kwaliteit);
+    $('kaartScherm').hidden = true;
+    $('scherm3d').hidden = false;
+    if (!viewer) viewer = new Viewer($('canvas3d'), kwaliteit);
+    else if (viewer.kwaliteitNaam !== kwaliteit) viewer.zetKwaliteit(kwaliteit);
+    viewer.pasMaat();
+    await viewer.bouw(data, meld);
+    meld('objecten', 'klaar');
+    zetTijd();
+    viewer.start();
+    $('laden').hidden = true;
+    window.__viewer = viewer;
+  } catch (e) {
+    console.error(e);
+    $('laadFout').textContent = e.name === 'Error' ? e.message : `Er ging iets mis bij het opbouwen: ${e.message}`;
+    $('laadFout').hidden = $('laadSluit').hidden = false;
+  } finally {
+    bezig = false;
+  }
+}
+
+function naarKaart() {
+  viewer?.stop();
+  $('scherm3d').hidden = $('laden').hidden = true;
+  $('kaartScherm').hidden = false;
+  kaart.verversen();
+}
+
+// --- Tijd en zon ------------------------------------------------------------
+const nu = nuInNederland();
+$('datum').value = nu.dag;
+// start overdag, ook als het nu donker is
+$('uur').value = nu.uur > 11 && nu.uur < 15 ? nu.uur : 13;
+let tijdGepland = false;
+
+function zetTijd() {
+  const dag = $('datum').value || nu.dag;
+  const uur = Number($('uur').value);
+  $('uurTekst').textContent = uurTekst(uur);
+  if (!viewer?.data) return;
+  const { hoogte, azimut } = zonnestand(nlTijd(dag, uur), gebied.lat, gebied.lon);
+  viewer.licht.zetZon(hoogte, azimut - convergentie(gebied.lat, gebied.lon) * Math.PI / 180);
+  const { op, onder } = opEnOnder(dag, gebied.lat, gebied.lon);
+  $('zonInfo').textContent = `Zon op ${op == null ? '–' : uurTekst(op)} · onder ${onder == null ? '–' : uurTekst(onder)} · ${Math.round(hoogte * 180 / Math.PI)}°`;
+}
+
+function planTijd() {
+  if (tijdGepland) return;
+  tijdGepland = true;
+  requestAnimationFrame(() => { tijdGepland = false; zetTijd(); });
+}
+$('uur').addEventListener('input', planTijd);
+$('datum').addEventListener('change', planTijd);
+zetTijd();
+
+// --- Knoppen ----------------------------------------------------------------
+$('terug').addEventListener('click', naarKaart);
+$('laadSluit').addEventListener('click', naarKaart);
+$('instelKnop').addEventListener('click', () => { $('instellingen').hidden = !$('instellingen').hidden; });
+$('kwaliteit').value = huidigeKwaliteit();
+$('kwaliteit').addEventListener('change', e => {
+  localStorage.setItem('tr-kwaliteit', e.target.value);
+  $('instellingen').hidden = true;
+  laad(gebied); // detailniveau van data en objecten opnieuw opbouwen
+});
+$('maquette').addEventListener('change', e => viewer.zetMaquette(e.target.checked));
+$('mist').addEventListener('change', e => viewer.licht.zetMist(e.target.checked));
+$('dof').addEventListener('change', e => viewer.zetDof(e.target.checked));
+if (isMobiel()) $('instellingen').hidden = true;
+
+const bestandsnaam = ext => `terrein-${naarMGRS(gebied.lat, gebied.lon).replace(/ /g, '')}-${gebied.maat}m.${ext}`;
+$('screenshot').addEventListener('click', async () => download(await viewer.screenshot(), bestandsnaam('png')));
+$('exporteer').addEventListener('click', async e => {
+  const knop = e.target;
+  knop.disabled = true;
+  knop.textContent = 'Exporteren…';
+  try {
+    await exporteerGlb(viewer, bestandsnaam('glb'));
+  } catch (err) {
+    console.error(err);
+    alert(`Exporteren mislukt: ${err.message}`);
+  }
+  knop.disabled = false;
+  knop.textContent = 'Export .glb';
+});
