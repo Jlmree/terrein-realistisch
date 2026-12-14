@@ -64,7 +64,7 @@ Er zijn geen API-sleutels nodig. Coördinaten worden in RD (EPSG:28992) verwerkt
 ### Artillerie
 
 Met de knop **Artillerie** tik je een doel aan en zie (en hoor) je de inslagen: houwitser, mortier,
-luchtexplosie of rook, met kraters, schroeiplekken, omgevallen bomen en beschadigde gebouwen.
+luchtexplosie, rook of vliegtuigbommen van 250 tot 900 kg (afgeworpen door een straaljager), met kraters, schroeiplekken, omgevallen bomen en beschadigde gebouwen.
 "Herstel terrein" bouwt het gebied opnieuw op. Het is een visuele simulatie, geen ballistische
 berekening: effecten en spreiding zijn op het oog gekozen.
 

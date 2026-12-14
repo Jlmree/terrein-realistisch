@@ -231,6 +231,13 @@ $('artKnop').addEventListener('click', () => {
   $('instellingen').hidden = true;
 });
 $('geluid').addEventListener('change', e => { if (viewer) viewer.artillerie.geluid.aan = e.target.checked; });
+// bommen vallen in een reeks van hooguit acht
+$('munitie').addEventListener('change', e => {
+  const bom = e.target.value.startsWith('mk');
+  const namen = bom ? ['1 bom', 'Reeks van 4', 'Reeks van 8'] : ['1 schot', '6 granaten', '18 granaten'];
+  const waarden = bom ? [1, 4, 8] : [1, 6, 18];
+  [...$('salvo').options].forEach((o, i) => { o.textContent = namen[i]; o.value = waarden[i]; });
+});
 $('wisInslagen').addEventListener('click', () => laad(gebied));
 
 function mgrsVan(punt) {
