@@ -9,7 +9,14 @@ gebouwen met dakvormen en zonlicht op de werkelijke positie.
 
 1. Tik op de kaart om het middelpunt te kiezen, of zoek op plaatsnaam of MGRS (bijv. `32U LD 1350 5050`).
 2. Kies de zijde van het vierkant (100 – 2000 m) en druk op **Genereer 3D**.
-3. Draai, zoom en kantel. Met de schuifregelaars kies je datum en tijdstip.
+3. Draai, zoom en kantel. Met de schuifregelaars kies je datum en tijdstip (zon, schemering en nacht).
+4. **Loopmodus**: op ooghoogte rondlopen met de joystick of WASD/pijltjes (Shift = sneller); slepen om rond te kijken.
+5. **Instellingen**: kwaliteit Laag/Middel/Hoog (op mobiel standaard Middel), maquetteblok, nevel en scherptediepte.
+
+Met **Screenshot** en **Export .glb** bewaar je het beeld of het hele model.
+
+Bomen staan waar het AHN hoogte boven het maaiveld meet en in de bosvlakken van de BGT. Soort, vorm,
+gevels, ramen en lantaarnpalen zijn procedureel en dus een benadering, niet de werkelijke situatie.
 
 Opgehaalde data wordt per gebied in de browser bewaard (IndexedDB), zodat hetzelfde gebied snel weer opent.
 
@@ -28,7 +35,8 @@ python -m http.server 8765
 | `index.html`, `css/` | interface |
 | `js/kaart.js`, `js/mgrsraster.js` | gebied kiezen, zoeken, MGRS-raster |
 | `js/data/` | ophalen van open data, GeoTIFF-lezer, cache |
-| `js/scene/` | 3D-weergave: terrein, gebouwen, licht |
+| `js/scene/` | 3D-weergave: terrein, gebouwen, water, begroeiing, straatverlichting, licht |
+| `js/lopen.js` | loopmodus |
 | `js/zon.js` | zonnestand |
 | `js/export.js` | screenshot en `.glb`-export |
 

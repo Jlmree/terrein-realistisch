@@ -108,13 +108,16 @@ function bboxLonLat(gebied) {
 
 // 3DBAG LoD2.2: per pand lokale vertices (x=oost, y=noord t.o.v. midden, z=NAP) en vlakken.
 async function haal3DBAG(gebied, meld) {
-  let url = `${DRIEDBAG}?bbox=${bboxRD(gebied).join(',')}&limit=100`;
+  const basisUrl = `${DRIEDBAG}?bbox=${bboxRD(gebied).join(',')}&limit=100`;
   const panden = [];
+  const gezien = new Set();
   let transform = null;
-  for (let pagina = 0; url && pagina < 250; pagina++) {
-    const d = await (await haal(url, '3D-gebouwen (3DBAG)')).json();
+
+  const verwerk = d => {
     transform = d.metadata?.transform ?? transform;
     for (const f of d.features ?? []) {
+      if (gezien.has(f.id)) continue;
+      gezien.add(f.id);
       const { scale, translate } = f.transform ?? transform;
       const hoofd = f.CityObjects[f.id];
       const verts = new Float32Array(f.vertices.length * 3);
@@ -142,8 +145,20 @@ async function haal3DBAG(gebied, meld) {
         panden.push({ id: f.id, verts, vlakken, dakType: a.b3_dak_type, maaiveld: a.b3_h_maaiveld, grondOpp: a.b3_opp_grond });
       }
     }
-    url = d.links?.find(l => l.rel === 'next')?.href;
     meld?.(`${panden.length} panden`);
+  };
+  const pagina = async offset =>
+    (await haal(offset ? `${basisUrl}&offset=${offset}` : basisUrl, '3D-gebouwen (3DBAG)')).json();
+
+  const eerste = await pagina();
+  verwerk(eerste);
+  // offset telt in dezelfde eenheid als numberMatched, dus de vervolgpagina's kunnen parallel
+  if (eerste.links?.some(l => l.rel === 'next')) {
+    const offsets = [];
+    for (let o = 101; o <= Math.min(eerste.numberMatched, 25000); o += 100) offsets.push(o);
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (offsets.length) verwerk(await pagina(offsets.shift()));
+    }));
   }
   return panden;
 }
