@@ -251,37 +251,59 @@ export class Verdediging {
     return this.viewer.velden.hoogteOp(p.x, p.z);
   }
 
-  // --- spelverloop -------------------------------------------------------------
-  start(niveau) {
+  // --- basis kiezen ------------------------------------------------------------
+  // eerste stap: van bovenaf de plek voor de basis aantikken
+  kiesPlek(niveau) {
     this.stop();
-    const maat = this.viewer.velden.maat;
-    const plekken = [[0, 0], [0.2, 0.2], [-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2]];
-    let post = null, ingangen = [];
-    for (const [a, b] of plekken) {
-      post = this.vrijePlek(a * maat, b * maat);
-      if (!post) continue;
-      this.routes = this.maakRoutes(post);
-      ingangen = this.zoekIngangen(this.routes, post);
-      if (ingangen.length) break;
-    }
-    if (!ingangen.length) return false;
-
+    const { velden } = this.viewer;
+    this.actief = true;
+    this.fase = 'plek';
     this.niveau = NIVEAUS[niveau] ?? NIVEAUS.gemiddeld;
     this.straal = new THREE.Raycaster();
-    this.post = post;
-    this.ingangen = ingangen;
+    this.post = null;
     this.groep = new THREE.Group();
     this.groep.name = 'Spel';
     this.viewer.scene.add(this.groep);
+    const h = velden.hoogteOp(0, 0), m = velden.maat;
+    this.naarBeeld = { pos: new THREE.Vector3(0, h + m * 0.95 + 60, m * 0.6), doel: new THREE.Vector3(0, h, 0), t: 0 };
+    this.viewer.bijTekenen.add(this.stap);
+  }
 
+  // geeft een foutmelding terug als het hier niet kan
+  zetBasis(doel) {
+    const plek = this.vrijePlek(doel.x, doel.z);
+    if (!plek || Math.hypot(plek.x - doel.x, plek.z - doel.z) > 30) return 'Hier is geen ruimte. Kies een open, droge plek.';
+    const routes = this.maakRoutes(plek);
+    const ingangen = this.zoekIngangen(routes, plek);
+    if (!ingangen.length) return 'Hier kan de vijand niet komen. Kies een andere plek.';
+    this.routes = routes;
+    this.ingangen = ingangen;
+    this.post = plek;
+    this.opruimen(this.basis);
+    this.basis = new THREE.Group();
     const stelling = maakStelling();
-    stelling.position.copy(post);
     stelling.scale.setScalar(1.4);
-    const merk = kegel(2, 4.5, new THREE.Color(0.1, 0.7, 2.8));
-    merk.position.copy(post).y += 16;
-    this.groep.add(stelling, merk);
-    this.maakVrij(post, 14);
+    this.merk = kegel(2.4, 5.5, new THREE.Color(0.1, 0.7, 2.8));
+    this.merk.position.y = 18;
+    this.merk.scale.setScalar(Math.max(1.5, this.viewer.velden.maat / 160)); // van bovenaf goed te zien
+    this.basis.add(stelling, this.merk);
+    this.basis.position.copy(plek);
+    this.groep.add(this.basis);
+    return null;
+  }
 
+  opruimen(ding) {
+    ding?.removeFromParent();
+    ding?.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  }
+
+  // --- spelverloop -------------------------------------------------------------
+  start(niveau) {
+    if (this.fase !== 'plek' || !this.post) return false;
+    this.niveau = NIVEAUS[niveau] ?? NIVEAUS.gemiddeld;
+    this.fase = 'spel';
+    this.maakVrij(this.post, 14);
+    this.merk.scale.setScalar(1);
     this.mikringen = [];
     this.sporen = [];
     this.vijanden = [];
@@ -292,12 +314,14 @@ export class Verdediging {
     this.herlaad = { mortier: 0, houwitser: 0, bom: 0 };
     this.wapen = 'houwitser';
     this.klaar = false;
-    this.pauze = 4;
-    this.actief = true;
-    this.meld('Verdedig de blauwe stelling. Tik op een voertuig of op de grond om te vuren.');
+    this.gemeld = false;
+    this.hoog = false;
+    this.pauze = 4.5;
+    this.naarBeeld = null;
+    this.intro = 0;
+    $('spelBericht').textContent = '';
+    this.titel('Verdedig je basis', 'De vijand komt eraan');
     this.viewer.artillerie.bijInslag = (plek, m) => this.inslag(plek, m);
-    this.viewer.bijTekenen.add(this.stap);
-    this.overzicht();
     this.toon();
     return true;
   }
@@ -305,23 +329,54 @@ export class Verdediging {
   stop() {
     if (!this.actief) return;
     this.actief = false;
+    this.fase = 'uit';
     const art = this.viewer.artillerie;
     art.bijInslag = null;
     art.wachtrij = [];
+    this.viewer.stil = false;
     this.viewer.bijTekenen.delete(this.stap);
-    this.viewer.camera.clearViewOffset();
-    this.groep.removeFromParent();
-    this.groep.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    this.opruimen(this.groep);
+    this.basis = null;
+    for (const pijl of $('hudPijlen').children) pijl.hidden = true;
+    $('hudTitel').className = '';
   }
 
-  // camera schuin boven de stelling, kijkend naar waar de aanval vandaan komt
-  overzicht() {
-    const d = new THREE.Vector3(this.ingangen[0].x - this.post.x, 0, this.ingangen[0].z - this.post.z);
-    const afstand = d.length();
-    d.normalize();
-    const pos = this.post.clone().addScaledVector(d, -afstand * 0.45);
-    pos.y += afstand * 0.7 + 30;
-    this.naarBeeld = { pos, doel: this.post.clone().addScaledVector(d, afstand * 0.35), t: 0 };
+  pauzeer(aan) {
+    this.viewer.stil = aan;
+  }
+
+  // richting van de basis naar de eerste aanval
+  front() {
+    return new THREE.Vector3(this.ingangen[0].x - this.post.x, 0, this.ingangen[0].z - this.post.z).normalize();
+  }
+
+  // camerastand vlak achter de basis, of hoog erboven voor het overzicht
+  beeld(d, hoog) {
+    const afstand = Math.min(320, Math.max(150, this.viewer.velden.maat * 0.4));
+    const pos = this.post.clone().addScaledVector(d, hoog ? -afstand * 0.35 : -75);
+    pos.y += hoog ? afstand * 1.5 : 85;
+    return { pos, doel: this.post.clone().addScaledVector(d, hoog ? afstand * 0.15 : 60), t: 0 };
+  }
+
+  wisselZicht() {
+    this.hoog = !this.hoog;
+    this.intro = null;
+    this.naarBeeld = this.beeld(this.front(), this.hoog);
+  }
+
+  // draai rond de basis tot dit voertuig in beeld is
+  kijkNaar(v) {
+    this.intro = null;
+    this.naarBeeld = this.beeld(v.groep.position.clone().sub(this.post).setY(0).normalize(), this.hoog);
+  }
+
+  titel(groot, klein = '') {
+    const el = $('hudTitel');
+    el.replaceChildren(Object.assign(document.createElement('strong'), { textContent: groot }),
+      Object.assign(document.createElement('span'), { textContent: klein }));
+    el.className = '';
+    void el.offsetWidth; // animatie opnieuw starten
+    el.className = 'toon';
   }
 
   nieuweGolf() {
@@ -335,17 +390,17 @@ export class Verdediging {
       if (this.golf > 2 && i % 4 === 0) soort = 'tank';
       const ingang = this.ingangen[i % kanten];
       this.vijanden.push({
-        soort, ...SOORTEN[soort], pad: this.pad(ingang.k), s: 0, na: Math.floor(i / kanten) * 3.5 + tussen(0, 1.5), klok: tussen(0, 1),
+        soort, kant: i % kanten, ...SOORTEN[soort], pad: this.pad(ingang.k), s: 0, na: Math.floor(i / kanten) * 3.5 + tussen(0, 1.5), klok: tussen(0, 1),
         halt: tussen(16, 40), schade: 0, groep: null, dood: false
       });
     }
-    this.meld(`Golf ${this.golf} van ${GOLVEN}: ${aantal} voertuigen${kanten > 1 ? ` uit ${kanten} richtingen` : ''}.${this.golf > 1 ? ' Er is een bom bij gekomen.' : ''}`);
+    this.titel(`Golf ${this.golf}`, `${aantal} voertuigen${kanten > 1 ? ` uit ${kanten} richtingen` : ''}${this.golf > 1 ? ' · +1 bom' : ''}`);
   }
 
   verschijn(v) {
     v.groep = new THREE.Group();
     v.wagen = maakVoertuig(v.soort);
-    v.wagen.scale.setScalar(1.5);
+    v.wagen.scale.setScalar(1.7);
     v.merk = kegel(1.4, 3, new THREE.Color(2.8, 0.15, 0.1));
     v.merk.position.y = 10;
     v.groep.add(v.wagen, v.merk);
@@ -369,7 +424,8 @@ export class Verdediging {
 
   // tik op het scherm: een voertuig vlakbij de vinger krijgt voorrang
   tik(clientX, clientY) {
-    if (!this.actief || this.klaar) return;
+    if (this.fase !== 'spel' || this.klaar || this.viewer.stil) return;
+    if (this.intro !== null) return;
     const w = WAPENS[this.wapen];
     if (this.herlaad[this.wapen] > 0 || (this.wapen === 'bom' && !this.bommen)) return;
     const r = this.viewer.canvas.getBoundingClientRect();
@@ -471,21 +527,35 @@ export class Verdediging {
   }
 
   meld(tekst) {
-    $('spelBericht').textContent = tekst;
+    const el = $('spelBericht');
+    el.textContent = tekst;
+    el.className = '';
+    void el.offsetWidth;
+    el.className = 'toon';
   }
 
   werkBij(dt) {
-    const { camera, controls, renderer } = this.viewer;
-    // beeld iets omhoog schuiven, zodat het paneel niets belangrijks afdekt
-    const doek = renderer.domElement;
-    camera.setViewOffset(doek.clientWidth, doek.clientHeight, 0, $('spelPaneel').offsetHeight * 0.4, doek.clientWidth, doek.clientHeight);
-    if (this.naarBeeld) {
+    const { camera, controls } = this.viewer;
+    this.klok = (this.klok ?? 0) + dt;
+    if (this.merk && this.basis) this.merk.position.y = 18 + Math.sin(this.klok * 3);
+    // openingsbeeld: een boog om de basis heen, daarna erachter
+    if (this.fase === 'spel' && this.intro !== null) {
+      this.intro += dt;
+      const f = Math.min(1, this.intro / 3.8), g = f * f * (3 - 2 * f);
+      const eind = this.beeld(this.front(), false), d = this.front();
+      const hoek = Math.atan2(-d.x, -d.z) + (1 - g) * 2.6;
+      const straal = 45 + 30 * g;
+      camera.position.set(this.post.x + Math.sin(hoek) * straal, this.post.y + 38 + 47 * g, this.post.z + Math.cos(hoek) * straal);
+      controls.target.copy(this.post).lerp(eind.doel, g);
+      if (f === 1) this.intro = null;
+    } else if (this.naarBeeld) {
       const b = this.naarBeeld;
       b.t += dt;
       camera.position.lerp(b.pos, Math.min(1, dt * 3));
       controls.target.lerp(b.doel, Math.min(1, dt * 3));
       if (b.t > 1.4) this.naarBeeld = null;
     }
+    if (this.fase !== 'spel') return;
 
     for (const w of Object.keys(this.herlaad)) this.herlaad[w] = Math.max(0, this.herlaad[w] - dt);
     const vervaag = lijst => lijst.filter(o => {
@@ -530,7 +600,7 @@ export class Verdediging {
         this.klaar = true;
         this.einde(true);
       } else {
-        if (this.pauze === null) {
+        if (this.pauze === null && this.golf) {
           this.pauze = 6;
           this.meld(`Golf ${this.golf} afgeslagen. De volgende komt eraan…`);
         }
@@ -541,26 +611,49 @@ export class Verdediging {
         }
       }
     } else this.pauze = null;
+    this.wijs();
     this.toon();
+  }
+
+  // rode pijlen aan de schermrand voor aanvallers die buiten beeld zijn
+  wijs() {
+    const { camera, canvas } = this.viewer;
+    const b = canvas.clientWidth, h = canvas.clientHeight;
+    [...$('hudPijlen').children].forEach((pijl, kant) => {
+      const v = this.vijanden.filter(v => !v.dood && v.groep && v.kant === kant).sort((a, c) => c.s - a.s)[0];
+      pijl.hidden = true;
+      if (!v) return;
+      const q = v.groep.position.clone().applyMatrix4(camera.matrixWorldInverse);
+      const p = v.groep.position.clone().project(camera);
+      if (q.z < 0 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.9) return;
+      const hoek = Math.atan2(q.x, q.y || -1e-3);
+      const sx = Math.sin(hoek), sy = -Math.cos(hoek);
+      const t = Math.min((b / 2 - 30) / Math.abs(sx || 1e-6), (h / 2 - 110) / Math.abs(sy || 1e-6));
+      pijl.style.transform = `translate(${b / 2 + sx * t - 22}px, ${h / 2 + sy * t - 22}px) rotate(${hoek}rad)`;
+      pijl.hidden = false;
+      pijl.onclick = () => this.kijkNaar(v);
+    });
   }
 
   einde(gewonnen) {
     this.gemeld = true;
-    this.meld(gewonnen
-      ? `Aanval afgeslagen! 🏆 ${this.uitgeschakeld} voertuigen uitgeschakeld, stelling op ${Math.round(this.leven)}%.`
-      : `De stelling is gevallen in golf ${this.golf}. ${this.uitgeschakeld} voertuigen uitgeschakeld.`);
+    for (const pijl of $('hudPijlen').children) pijl.hidden = true;
+    this.bijEinde?.(gewonnen ? 'Aanval afgeslagen! 🏆' : 'Je basis is gevallen',
+      `${this.uitgeschakeld} voertuigen uitgeschakeld · ${gewonnen ? `basis op ${Math.round(this.leven)}%` : `in golf ${this.golf}`}`);
   }
 
   toon() {
     $('levenIk').value = this.leven;
     $('golfTekst').textContent = `Golf ${Math.max(1, this.golf)}/${GOLVEN}`;
-    $('vijandTekst').textContent = `Vijanden ${this.vijanden.filter(v => !v.dood).length}`;
+    $('vijandTekst').textContent = this.vijanden.filter(v => !v.dood).length;
     for (const knop of document.querySelectorAll('[data-wapen]')) {
       const naam = knop.dataset.wapen, w = WAPENS[naam], rest = this.herlaad[naam];
-      const tekst = `${w.naam}${naam === 'bom' ? ` (${this.bommen})` : ''}${rest > 0 ? ` ${Math.ceil(rest)}s` : ''}`;
-      if (knop.textContent !== tekst) knop.textContent = tekst;
+      const tekst = rest > 0 ? `${Math.ceil(rest)} s` : naam === 'bom' ? `${this.bommen}×` : 'klaar';
+      const veld = knop.lastElementChild;
+      if (veld.textContent !== tekst) veld.textContent = tekst;
+      knop.style.setProperty('--laad', rest / w.herlaad);
       knop.classList.toggle('actief', naam === this.wapen);
-      knop.classList.toggle('laadt', rest > 0 || (naam === 'bom' && !this.bommen));
+      knop.classList.toggle('leeg', naam === 'bom' && !this.bommen);
     }
   }
 }

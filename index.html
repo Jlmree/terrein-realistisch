@@ -105,34 +105,44 @@
       <p id="doelTekst">Tik op het terrein om te vuren.</p>
     </div>
 
-    <div id="spelStart" class="paneel" hidden>
-      <strong>Aanval afslaan</strong>
-      <p>Vijandelijke voertuigen rijden in vijf golven over de wegen naar je stelling. Tik op een voertuig of op de grond om te vuren. Granaten hebben even nodig: kijk vooruit.</p>
+    <div id="spelPlek" class="paneel" hidden>
+      <p id="plekTekst" role="status"></p>
       <div class="rij">
+        <button id="plekTerug" type="button">← Terug</button>
         <select id="spelNiveau" aria-label="Moeilijkheid">
-          <option value="makkelijk">Makkelijk (mikt vooruit)</option>
+          <option value="makkelijk">Makkelijk</option>
           <option value="gemiddeld" selected>Gemiddeld</option>
-          <option value="moeilijk">Moeilijk (zelf mikken)</option>
+          <option value="moeilijk">Moeilijk</option>
         </select>
         <button id="spelBegin" type="button" class="hoofdknop">Start</button>
       </div>
     </div>
 
-    <div id="spelPaneel" class="paneel" hidden>
-      <div class="rij stand">
-        <span>Stelling</span><meter id="levenIk" min="0" max="100" low="35" high="60" optimum="100"></meter>
-        <span id="golfTekst"></span><span id="vijandTekst"></span>
+    <div id="hud" hidden>
+      <button id="hudTerug" type="button" aria-label="Terug">←</button>
+      <div id="hudStand">
+        <meter id="levenIk" min="0" max="100" low="35" high="60" optimum="100" aria-label="Basis"></meter>
+        <span><span id="golfTekst"></span> · <span id="vijandTekst"></span> vijanden</span>
       </div>
       <p id="spelBericht" role="status"></p>
-      <div class="wapens">
-        <button type="button" data-wapen="mortier">Mortier</button>
-        <button type="button" data-wapen="houwitser">Houwitser</button>
-        <button type="button" data-wapen="bom">Bom</button>
+      <div id="hudTitel"></div>
+      <div id="hudPijlen"><button type="button" hidden>▲</button><button type="button" hidden>▲</button><button type="button" hidden>▲</button></div>
+      <div id="hudWapens">
+        <button type="button" data-wapen="mortier"><b>Mortier</b><small></small></button>
+        <button type="button" data-wapen="houwitser"><b>Houwitser</b><small></small></button>
+        <button type="button" data-wapen="bom"><b>Bom</b><small></small></button>
+        <button id="spelKijk" type="button" aria-label="Zicht wisselen">⤢</button>
       </div>
-      <div class="rij">
-        <button id="spelKijk" type="button">Overzicht</button>
-        <button id="spelOpnieuw" type="button">Opnieuw</button>
-        <button id="spelStop" type="button">Stoppen</button>
+    </div>
+
+    <div id="spelMenu" hidden>
+      <div class="paneel">
+        <h2 id="menuTitel"></h2>
+        <p id="menuTekst"></p>
+        <button id="menuVerder" type="button" class="hoofdknop">Verder spelen</button>
+        <button id="menuOpnieuw" type="button">Opnieuw</button>
+        <button id="menuBasis" type="button">Andere basis</button>
+        <button id="menuStop" type="button">Spel verlaten</button>
       </div>
     </div>
 

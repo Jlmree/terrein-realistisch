@@ -36,19 +36,36 @@ output { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums;
 #vuurPaneel { position: absolute; top: calc(108px + env(safe-area-inset-top)); left: 8px; display: flex; flex-direction: column; gap: 6px; max-width: calc(100% - 16px); }
 #vuurPaneel p { margin: 0; font-size: 12px; opacity: .9; }
 @media (min-width: 640px) { #vuurPaneel { top: calc(58px + env(safe-area-inset-top)); } }
-#spelStart { position: absolute; top: calc(108px + env(safe-area-inset-top)); left: 8px; max-width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 8px; }
-#spelStart p { margin: 0; font-size: 13px; }
-@media (min-width: 640px) { #spelStart { top: calc(58px + env(safe-area-inset-top)); } }
-#spelPaneel { position: absolute; left: 8px; right: 8px; bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 5px; padding: 8px; }
-#spelPaneel p { margin: 0; font-size: 13px; min-height: 2.8em; white-space: pre-line; }
-.stand { justify-content: space-between; flex-wrap: nowrap; font-size: 12px; }
-.stand meter { width: 70px; }
-.wapens { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 6px; }
-.wapens button { padding: 11px 4px; font-weight: 600; }
-.wapens button.actief { background: #a3361f; border-color: #f0a080; }
-.wapens button.laadt { opacity: .5; }
-#spelPaneel .rij button { padding: 7px 10px; }
-body.spel #screenshot, body.spel #exporteer, body.spel #loopKnop, body.spel #artKnop { display: none; }
+#spelPlek { position: absolute; left: 8px; right: 8px; bottom: calc(22px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+#spelPlek p { margin: 0; font-size: 14px; text-align: center; }
+#spelPlek .hoofdknop { flex: 1; }
+body.spel #werkbalk, body.spel #tijdPaneel { display: none; }
+
+/* spelbeeld: alleen het hoognodige bovenop de 3D-weergave */
+#hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#hud button { pointer-events: auto; }
+#hudTerug { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 8px; width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 20px; opacity: .85; }
+#hudStand { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px #000; }
+#hudStand meter { width: 130px; height: 14px; }
+#spelBericht { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; padding: 0 16px; text-align: center; font-weight: 600; text-shadow: 0 1px 4px #000, 0 0 2px #000; opacity: 0; }
+#spelBericht.toon { animation: vervaag 2.6s forwards; }
+#hudTitel { position: absolute; top: 24%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; text-shadow: 0 2px 8px #000, 0 0 3px #000; opacity: 0; }
+#hudTitel strong { font-size: 34px; letter-spacing: .04em; }
+#hudTitel span { font-size: 15px; }
+#hudTitel.toon { animation: vervaag 3.2s forwards; }
+@keyframes vervaag { 0% { opacity: 0; } 8%, 75% { opacity: 1; } 100% { opacity: 0; } }
+#hudPijlen button { position: absolute; top: 0; left: 0; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: #b3261ee0; border: 2px solid #fff8; font-size: 20px; }
+#hudWapens { position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 12px; }
+#hudWapens button { width: 74px; height: 74px; padding: 0; border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px;
+  border: 2px solid #fff5; background: linear-gradient(to top, #000a calc(var(--laad, 0) * 100%), #1b222acc 0); }
+#hudWapens b { font-size: 12px; }
+#hudWapens small { font-size: 12px; opacity: .85; }
+#hudWapens button.actief { border-color: #ffd34d; background: linear-gradient(to top, #000a calc(var(--laad, 0) * 100%), #a3361fe6 0); }
+#hudWapens button.leeg { opacity: .4; }
+#hudWapens #spelKijk { width: 46px; height: 46px; font-size: 20px; }
+#spelMenu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0006; }
+#spelMenu .paneel { display: flex; flex-direction: column; gap: 8px; width: min(280px, calc(100% - 32px)); text-align: center; }
+#spelMenu h2, #spelMenu p { margin: 0; }
 #tijdPaneel { position: absolute; left: 8px; right: 8px; bottom: calc(22px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 #datum { background: #2b343f; color: inherit; border: 1px solid #44505d; border-radius: 8px; padding: 4px 6px; color-scheme: dark; }
 #zonInfo { font-size: 12px; opacity: .85; }

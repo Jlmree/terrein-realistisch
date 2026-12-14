@@ -71,10 +71,11 @@ berekening: effecten en spreiding zijn op het oog gekozen.
 
 ### Aanval afslaan
 
-Met **Verdedigen** wordt je eigen gebied een slagveld. Vijandelijke voertuigen rijden in vijf golven over
-de wegen en bruggen naar je stelling. Tik op een voertuig of op de grond om te vuren met mortier,
-houwitser of vliegtuigbom. Drie niveaus: op makkelijk mikt het vuur vooruit op het aangetikte voertuig,
-op moeilijk moet je dat zelf doen. Een gebied van 500 tot 1000 m speelt het prettigst.
+Met **Verdedigen** wijs je eerst zelf op de kaart aan waar je basis komt. Vijandelijke voertuigen rijden
+daarna in vijf golven over de wegen en bruggen naar die basis. Kies onderin mortier, houwitser of
+vliegtuigbom en tik op een voertuig of op de grond. Een rode pijl aan de rand wijst naar aanvallers buiten
+beeld; tik erop om die kant op te kijken. Met ← pauzeer je of ga je terug. Drie niveaus: op makkelijk mikt
+het vuur vooruit op het aangetikte voertuig, op moeilijk moet je dat zelf doen.
 
 ### Buiten Nederland
 

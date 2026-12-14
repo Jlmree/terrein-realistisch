@@ -4,7 +4,7 @@ import { haalHoogte, vulGaten, haalLuchtfoto, haalGebouwen, haalTerreintypen } f
 import * as cache from './data/cache.js';
 import { haalEuropa } from './data/europa.js';
 import { Viewer } from './scene/viewer.js';
-import { KWALITEIT, huidigeKwaliteit, huidigeWind, huidigeVersterking } from './kwaliteit.js';
+import { KWALITEIT, isMobiel, huidigeKwaliteit, huidigeWind, huidigeVersterking } from './kwaliteit.js';
 import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
 import { convergentie, naarMGRS, vanRD, lokaal } from './geo.js';
@@ -262,56 +262,93 @@ $('canvas3d').addEventListener('pointerup', e => {
   tik = null;
   if (!begin || !e.isPrimary || ($('vuurPaneel').hidden && !spel?.actief) || bezig) return;
   if (Math.hypot(e.clientX - begin.x, e.clientY - begin.y) > 9 || performance.now() - begin.t > 450) return;
-  if (spel?.actief) return spel.tik(e.clientX, e.clientY);
+  if (spel?.fase === 'spel') return spel.tik(e.clientX, e.clientY);
+  if (spel?.fase === 'plek') return plaatsBasis(e.clientX, e.clientY);
   const doel = viewer.richtpunt(e.clientX, e.clientY);
   if (!doel) return;
   viewer.artillerie.vuurMissie(doel, $('munitie').value, Number($('salvo').value));
   $('doelTekst').textContent = `Doel: ${mgrsVan(doel)}`;
 });
 
-// --- Aanval afslaan ----------------------------------------------------------
+// --- Aanval afslaan ---------------------------------------------------------
 function stopSpel() {
   spel?.stop();
   document.body.classList.remove('spel');
-  $('spelPaneel').hidden = $('spelStart').hidden = true;
+  for (const id of ['spelPlek', 'hud', 'spelMenu']) $(id).hidden = true;
   $('tijdPaneel').hidden = false;
-  for (const id of ['spelKnop']) $(id).classList.remove('actief');
-  for (const id of ['artKnop', 'loopKnop']) $(id).disabled = false;
 }
 
-function beginSpel() {
+// stap 1: basis aanwijzen
+function kiesBasis() {
   if (bezig) return;
   zetLopen(false);
+  stopSpel();
   $('vuurPaneel').hidden = $('instellingen').hidden = true;
   $('artKnop').classList.remove('actief');
-  if (!spel.start($('spelNiveau').value)) {
-    $('spelStart').hidden = false;
-    alert('Geen route voor een aanval gevonden. Kies een groter of opener gebied met wegen.');
-    return;
-  }
-  spel.viewer.artillerie.geluid.aan = $('geluid').checked;
-  spel.viewer.artillerie.geluid.klaar();
-  $('spelStart').hidden = $('tijdPaneel').hidden = true;
-  $('spelPaneel').hidden = false;
+  $('tijdPaneel').hidden = true;
   document.body.classList.add('spel');
-  $('spelKnop').classList.add('actief');
-  for (const id of ['artKnop', 'loopKnop']) $(id).disabled = true;
+  spel.kiesPlek($('spelNiveau').value);
+  spel.bijEinde = (titel, tekst) => toonMenu(titel, tekst, false);
+  $('plekTekst').textContent = 'Tik waar je basis moet komen.';
+  $('spelBegin').disabled = true;
+  $('spelPlek').hidden = false;
 }
 
-$('spelKnop').addEventListener('click', () => {
-  if (spel?.actief) return stopSpel();
-  $('vuurPaneel').hidden = $('instellingen').hidden = true;
-  $('artKnop').classList.remove('actief');
-  $('spelStart').hidden = !$('spelStart').hidden;
-});
-$('spelBegin').addEventListener('click', beginSpel);
-$('spelStop').addEventListener('click', stopSpel);
-// opnieuw: eerst het terrein herstellen
-$('spelOpnieuw').addEventListener('click', async () => {
+function plaatsBasis(x, y) {
+  const doel = viewer.richtpunt(x, y);
+  if (!doel) return;
+  const fout = spel.zetBasis(doel);
+  $('plekTekst').textContent = fout ?? `Basis op ${mgrsVan(spel.post)}. Tik ergens anders om te verplaatsen.`;
+  $('spelBegin').disabled = !spel.post;
+}
+
+// stap 2: spelen, met zo min mogelijk op het scherm
+function beginSpel() {
+  if (!spel.start($('spelNiveau').value)) return;
+  viewer.artillerie.geluid.aan = $('geluid').checked;
+  viewer.artillerie.geluid.klaar();
+  $('spelPlek').hidden = true;
+  $('hud').hidden = false;
+}
+
+function toonMenu(titel, tekst, verder) {
+  $('menuTitel').textContent = titel;
+  $('menuTekst').textContent = tekst;
+  $('menuVerder').hidden = !verder;
+  $('spelMenu').hidden = false;
+}
+
+// opnieuw beginnen: eerst het terrein herstellen
+async function herbegin(zelfdeBasis) {
+  const basis = spel.post?.clone();
+  stopSpel();
   await laad(gebied);
+  kiesBasis();
+  if (zelfdeBasis && basis && !spel.zetBasis(basis)) beginSpel();
+}
+
+function verlaatSpel() {
+  stopSpel();
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+
+$('spelKnop').addEventListener('click', kiesBasis);
+$('plekTerug').addEventListener('click', verlaatSpel);
+$('spelBegin').addEventListener('click', () => {
+  // op de telefoon ook de adresbalk weg
+  if (isMobiel()) document.documentElement.requestFullscreen?.().catch(() => {});
   beginSpel();
 });
-$('spelKijk').addEventListener('click', () => spel.overzicht());
+$('hudTerug').addEventListener('click', () => {
+  if (spel.klaar) return verlaatSpel();
+  spel.pauzeer(true);
+  toonMenu('Pauze', '', true);
+});
+$('menuVerder').addEventListener('click', () => { $('spelMenu').hidden = true; spel.pauzeer(false); });
+$('menuOpnieuw').addEventListener('click', () => herbegin(true));
+$('menuBasis').addEventListener('click', () => herbegin(false));
+$('menuStop').addEventListener('click', verlaatSpel);
+$('spelKijk').addEventListener('click', () => spel.wisselZicht());
 for (const knop of document.querySelectorAll('[data-wapen]')) {
   knop.addEventListener('click', () => spel.kies(knop.dataset.wapen));
 }

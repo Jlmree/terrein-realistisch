@@ -256,7 +256,7 @@ export class Viewer {
 
   teken() {
     this.klok.update();
-    const dt = Math.min(this.klok.getDelta(), 0.1);
+    const dt = this.stil ? 0 : Math.min(this.klok.getDelta(), 0.1);
     if (this.controls.enabled) this.controls.update();
     for (const f of this.bijTekenen) f(dt, this.klok.getElapsed());
     this.artillerie.werkBij(dt, this.camera);
