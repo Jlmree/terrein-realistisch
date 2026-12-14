@@ -55,6 +55,7 @@
       <button id="exporteer" type="button">Export .glb</button>
       <button id="loopKnop" type="button" hidden>Loopmodus</button>
       <button id="artKnop" type="button">Artillerie &amp; bommen</button>
+      <button id="spelKnop" type="button">Duel</button>
       <button id="instelKnop" type="button">Instellingen</button>
     </div>
     <div id="instellingen" class="paneel" hidden>
@@ -102,6 +103,40 @@
         <button id="wisInslagen" type="button">Herstel terrein</button>
       </div>
       <p id="doelTekst">Tik op het terrein om te vuren.</p>
+    </div>
+
+    <div id="spelStart" class="paneel" hidden>
+      <strong>Artillerieduel</strong>
+      <p>Om de beurt tegen de computer. Kies richting, hoek en lading, let op de wind. Heuvels en gebouwen zitten in de weg.</p>
+      <div class="rij">
+        <select id="spelNiveau" aria-label="Moeilijkheid">
+          <option value="makkelijk">Makkelijk</option>
+          <option value="gemiddeld" selected>Gemiddeld</option>
+          <option value="moeilijk">Moeilijk</option>
+        </select>
+        <button id="spelBegin" type="button" class="hoofdknop">Start duel</button>
+      </div>
+    </div>
+
+    <div id="spelPaneel" class="paneel" hidden>
+      <div class="rij stand">
+        <span>Jij</span><meter id="levenIk" min="0" max="100" low="35" high="60" optimum="100"></meter>
+        <span class="wind">Wind <b id="windPijl">↑</b> <span id="windKracht"></span></span>
+        <meter id="levenHij" min="0" max="100" low="35" high="60" optimum="100"></meter><span>Vijand</span>
+      </div>
+      <p id="spelBericht" role="status"></p>
+      <div class="regel"><span>Richting</span><button type="button" data-zet="az" data-stap="-1">−</button>
+        <input id="azRegel" type="range" step="1" aria-label="Richting"><button type="button" data-zet="az" data-stap="1">+</button><output id="azTekst"></output></div>
+      <div class="regel"><span>Hoek</span><button type="button" data-zet="el" data-stap="-1">−</button>
+        <input id="elRegel" type="range" min="20" max="75" step="1" aria-label="Hoek"><button type="button" data-zet="el" data-stap="1">+</button><output id="elTekst"></output></div>
+      <div class="regel"><span>Lading</span><button type="button" data-zet="lading" data-stap="-1">−</button>
+        <input id="ladingRegel" type="range" min="5" max="100" step="1" aria-label="Lading"><button type="button" data-zet="lading" data-stap="1">+</button><output id="ladingTekst"></output></div>
+      <div class="rij">
+        <button id="vuurKnop" type="button">VUUR</button>
+        <button id="spelKijk" type="button">Achter kanon</button>
+        <button id="spelOpnieuw" type="button">Nieuw duel</button>
+        <button id="spelStop" type="button">Stoppen</button>
+      </div>
     </div>
 
     <div id="tijdPaneel" class="paneel">

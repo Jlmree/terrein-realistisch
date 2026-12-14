@@ -69,6 +69,12 @@ uitgegraven kraters, ingestorte huizen, afgebroken en verschroeide bomen en bran
 "Herstel terrein" bouwt het gebied opnieuw op. Het is een visuele simulatie, geen ballistische
 berekening: effecten en spreiding zijn op het oog gekozen.
 
+### Artillerieduel
+
+Met **Duel** speel je om de beurt tegen de computer op je eigen gebied. Kies richting, hoek en lading en
+houd rekening met de wind; heuvels en gebouwen zitten in de weg en de schade blijft liggen. Drie
+niveaus. Een gebied van 500 tot 1000 m speelt het prettigst.
+
 ### Buiten Nederland
 
 Minder gedetailleerd: hoogte op ongeveer 30 m, geen scherpe luchtfoto (de grond wordt uit de kaart

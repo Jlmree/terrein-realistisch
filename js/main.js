@@ -9,6 +9,7 @@ import { Lopen } from './lopen.js';
 import { zonnestand, nlTijd, nuInNederland, uurTekst, opEnOnder } from './zon.js';
 import { convergentie, naarMGRS, vanRD, lokaal } from './geo.js';
 import { download, exporteerGlb } from './export.js';
+import { Spel } from './spel.js';
 
 const $ = id => document.getElementById(id);
 
@@ -25,6 +26,7 @@ let viewer = null;
 let gebied = null;
 let bezig = false;
 let lopen = null;
+let spel = null;
 
 const kaart = maakKaart(g => laad(g));
 
@@ -117,6 +119,8 @@ async function laad(g) {
     if (!viewer) viewer = new Viewer($('canvas3d'), kwaliteit);
     else if (viewer.kwaliteitNaam !== kwaliteit) viewer.zetKwaliteit(kwaliteit);
     lopen ??= new Lopen(viewer, $('joystick'), $('knuppel'));
+    spel ??= new Spel(viewer);
+    stopSpel();
     zetLopen(false);
     viewer.stop();
     viewer.pasMaat();
@@ -147,6 +151,7 @@ function zetLopen(aan) {
 $('loopKnop').addEventListener('click', e => { zetLopen(!lopen.actief); e.target.blur(); });
 
 function naarKaart() {
+  stopSpel();
   zetLopen(false);
   viewer?.stop();
   $('scherm3d').hidden = $('laden').hidden = true;
@@ -255,10 +260,64 @@ $('canvas3d').addEventListener('pointerdown', e => {
 $('canvas3d').addEventListener('pointerup', e => {
   const begin = tik;
   tik = null;
-  if (!begin || !e.isPrimary || $('vuurPaneel').hidden || bezig) return;
+  if (!begin || !e.isPrimary || $('vuurPaneel').hidden || bezig || spel?.actief) return;
   if (Math.hypot(e.clientX - begin.x, e.clientY - begin.y) > 9 || performance.now() - begin.t > 450) return;
   const doel = viewer.richtpunt(e.clientX, e.clientY);
   if (!doel) return;
   viewer.artillerie.vuurMissie(doel, $('munitie').value, Number($('salvo').value));
   $('doelTekst').textContent = `Doel: ${mgrsVan(doel)}`;
 });
+
+// --- Artillerieduel ----------------------------------------------------------
+function stopSpel() {
+  spel?.stop();
+  document.body.classList.remove('duel');
+  $('spelPaneel').hidden = $('spelStart').hidden = true;
+  $('tijdPaneel').hidden = false;
+  for (const id of ['spelKnop']) $(id).classList.remove('actief');
+  for (const id of ['artKnop', 'loopKnop']) $(id).disabled = false;
+}
+
+function beginSpel() {
+  if (bezig) return;
+  zetLopen(false);
+  $('vuurPaneel').hidden = $('instellingen').hidden = true;
+  $('artKnop').classList.remove('actief');
+  if (!spel.start($('spelNiveau').value)) {
+    $('spelStart').hidden = false;
+    alert('Geen geschikte plek voor twee kanonnen. Kies een groter of opener gebied.');
+    return;
+  }
+  spel.viewer.artillerie.geluid.aan = $('geluid').checked;
+  spel.viewer.artillerie.geluid.klaar();
+  $('spelStart').hidden = $('tijdPaneel').hidden = true;
+  $('spelPaneel').hidden = false;
+  document.body.classList.add('duel');
+  $('spelKnop').classList.add('actief');
+  for (const id of ['artKnop', 'loopKnop']) $(id).disabled = true;
+}
+
+$('spelKnop').addEventListener('click', () => {
+  if (spel?.actief) return stopSpel();
+  $('vuurPaneel').hidden = $('instellingen').hidden = true;
+  $('artKnop').classList.remove('actief');
+  $('spelStart').hidden = !$('spelStart').hidden;
+});
+$('spelBegin').addEventListener('click', beginSpel);
+$('spelStop').addEventListener('click', stopSpel);
+// opnieuw: eerst het terrein herstellen
+$('spelOpnieuw').addEventListener('click', async () => {
+  await laad(gebied);
+  beginSpel();
+});
+$('vuurKnop').addEventListener('click', () => spel.vuur());
+$('spelKijk').addEventListener('click', () => spel.kijkAchter(spel.ik, spel.hij.plek));
+for (const [id, naam] of [['azRegel', 'az'], ['elRegel', 'el'], ['ladingRegel', 'lading']]) {
+  $(id).addEventListener('input', e => spel.zet(naam, Number(e.target.value)));
+}
+for (const knop of document.querySelectorAll('[data-zet]')) {
+  knop.addEventListener('click', () => {
+    const naam = knop.dataset.zet;
+    spel.zet(naam, Math.round(spel[naam]) + Number(knop.dataset.stap));
+  });
+}
