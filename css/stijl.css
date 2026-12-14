@@ -40,7 +40,7 @@ output { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums;
 #spelStart p { margin: 0; font-size: 13px; }
 @media (min-width: 640px) { #spelStart { top: calc(58px + env(safe-area-inset-top)); } }
 #spelPaneel { position: absolute; left: 8px; right: 8px; bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 5px; padding: 8px; }
-#spelPaneel p { margin: 0; font-size: 13px; min-height: 2.8em; }
+#spelPaneel p { margin: 0; font-size: 13px; min-height: 2.8em; white-space: pre-line; }
 .stand { justify-content: space-between; flex-wrap: nowrap; font-size: 12px; }
 .stand meter { width: 70px; }
 #windPijl { display: inline-block; font-size: 17px; }

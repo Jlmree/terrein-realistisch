@@ -8,7 +8,7 @@ const G = 9.81;
 const MAAT = 1.7; // kanonnen iets groter dan echt, anders zie je ze niet
 const RAD = Math.PI / 180;
 // fout = hoe ver de computer er eerst naast mikt (m), krimp = hoe snel dat beter wordt
-const NIVEAUS = { makkelijk: { fout: 110, krimp: 0.86, min: 30 }, gemiddeld: { fout: 80, krimp: 0.78, min: 15 }, moeilijk: { fout: 50, krimp: 0.64, min: 6 } };
+const NIVEAUS = { makkelijk: { fout: 110, krimp: 0.86, min: 30, wind: 0.3, zicht: 0.75, tip: true }, gemiddeld: { fout: 80, krimp: 0.78, min: 15, wind: 0.6, zicht: 0.45, tip: true }, moeilijk: { fout: 50, krimp: 0.64, min: 6, wind: 1, zicht: 0.2 } };
 
 const $ = id => document.getElementById(id);
 const richtingVan = az => new THREE.Vector3(Math.sin(az * RAD), 0, -Math.cos(az * RAD));
@@ -122,9 +122,15 @@ export class Spel {
     this.ik.pijl.visible = false;
     this.hij = speler(vijand, '#7d6a48', new THREE.Color(2.5, 0.15, 0.1), eigen);
 
-    this.punten = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 14);
+    this.punten = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe14d', fog: false, depthTest: false, transparent: true, opacity: 0.9 }), 26);
+    this.punten.renderOrder = 20;
     this.punten.frustumCulled = false;
     this.groep.add(this.punten);
+
+    this.merk = new THREE.Mesh(new THREE.ConeGeometry(1.6, 7, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.9, 0.1), fog: false }));
+    this.merk.visible = false;
+    this.groep.add(this.merk);
+    this.vorig = '';
 
     this.actief = true;
     this.beurt = 'ik';
@@ -140,7 +146,7 @@ export class Spel {
     $('azRegel').min = this.midden - 45;
     $('azRegel').max = this.midden + 45;
     this.nieuweWind();
-    this.meld(`Vijand op ongeveer ${Math.round(vlak(eigen, vijand) / 10) * 10} m, richting ${Math.round(this.ik.az / 10) * 10}°. Jij begint.`);
+    this.meld(`Vijand op ongeveer ${Math.round(vlak(eigen, vijand) / 10) * 10} m, richting ${Math.round(this.ik.az / 10) * 10}°. Jij begint. De wind blijft het hele duel gelijk.`);
     this.viewer.bijTekenen.add(this.stap);
     this.kijkAchter(this.ik, this.hij.plek);
     this.toon();
@@ -159,7 +165,7 @@ export class Spel {
   }
 
   nieuweWind() {
-    const sterkte = Math.random() * 3.2;
+    const sterkte = Math.random() * 3.2 * this.niveau.wind;
     const az = Math.random() * 360;
     this.wind = richtingVan(az).multiplyScalar(sterkte * this.viewer.velden.maat / 1200);
     this.windKracht = Math.round(sterkte * 3);
@@ -291,7 +297,21 @@ export class Spel {
       const delen = [];
       if (Math.abs(ver) > 3) delen.push(`${Math.abs(ver)} m te ${ver > 0 ? 'ver' : 'kort'}`);
       if (Math.abs(opzij) > 3) delen.push(`${Math.abs(opzij)} m ${opzij > 0 ? 'rechts' : 'links'}`);
-      teksten.unshift(delen.length ? `Je schot: ${delen.join(', ')}.` : 'Voltreffer!');
+      const uitslag = delen.length ? delen.join(', ') : 'raak';
+      let tip = '';
+      if (this.niveau.tip && delen.length) {
+        // bij 45° is 1 lading precies 1% van de kaartbreedte
+        const lading = Math.round(-ver / this.viewer.velden.maat * 100 / Math.max(0.5, Math.sin(2 * this.el * RAD)));
+        const graden = Math.round(Math.atan2(opzij, afstand) / RAD);
+        const advies = [];
+        if (lading) advies.push(`lading ${lading > 0 ? '+' : '−'}${Math.abs(lading)}`);
+        if (graden) advies.push(`richting ${Math.abs(graden)}° ${graden > 0 ? 'naar links (−)' : 'naar rechts (+)'}`);
+        if (advies.length) tip = ` Tip: ${advies.join(', ')}.`;
+      }
+      this.vorig = `Jouw vorige schot: ${uitslag}.${tip}`;
+      this.merk.position.set(plek.x, plek.y + 9, plek.z);
+      this.merk.visible = true;
+      teksten.unshift(delen.length ? `Je schot: ${uitslag}.${tip}` : 'Voltreffer!');
     } else if (!teksten.length) {
       teksten.push(`De vijand mist: ${Math.round(vlak(plek, this.ik.plek))} m naast je.`);
     }
@@ -382,7 +402,7 @@ export class Spel {
       this.computerSchot();
     } else {
       this.beurt = 'ik';
-      this.nieuweWind();
+      this.meld(`${$('spelBericht').textContent}${this.vorig ? `\n${this.vorig}` : ''}`);
       this.kijkAchter(this.ik, this.hij.plek);
       this.toon();
     }
@@ -402,17 +422,19 @@ export class Spel {
     return ((az - this.midden) % 360 + 540) % 360 - 180;
   }
 
-  // korte stippellijn: alleen het begin van de baan, de rest moet je zelf inschatten
+  // stippen op de grond onder het eerste deel van de baan; hoe makkelijker, hoe verder
   tekenMikpunten() {
     const zichtbaar = !this.schot && this.beurt === 'ik' && this.wacht <= 0;
     this.punten.visible = zichtbaar;
     if (!zichtbaar) return;
     const p = this.mond(this.ik, this.az, this.el), v = this.snelheid(this.az, this.el, this.lading);
     const m = new THREE.Matrix4();
-    const stap = 14 / Math.max(10, v.length());
+    // geschatte vluchttijd op vlak terrein
+    const stap = 2 * v.y / G * this.niveau.zicht / this.punten.count;
+    let raak = false;
     for (let i = 0; i < this.punten.count; i++) {
-      for (let k = 0; k < 4; k++) this.beweeg(p, v, stap / 4);
-      this.punten.setMatrixAt(i, m.makeScale(1, 1, 1).multiplyScalar(1 - i / 20).setPosition(p));
+      for (let k = 0; k < 6 && !raak; k++) raak = this.beweeg(p, v, stap / 6);
+      this.punten.setMatrixAt(i, m.makeScale(1, 1, 1).multiplyScalar(1.7 - i / 30).setPosition(p.x, this.obstakel(p.x, p.z) + 1, p.z));
     }
     this.punten.instanceMatrix.needsUpdate = true;
   }
